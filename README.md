@@ -165,6 +165,14 @@ The live application is at <https://146-190-191-107.sslip.io>.
 
 Open it in a signed-out browser. The Grace "Welcome back" sign-in page should load. Grace runs on DigitalOcean Kubernetes and is redeployed on each push to `dev`.
 
+## Video Demo
+
+Watch the 2-minute 27-second walkthrough of Grace running live on DigitalOcean Kubernetes:
+
+- [Grace Demo Video (`grace-demo-final.mp4`, Google Drive)](https://drive.google.com/file/d/1Vkab8WXXtig-T6ZOQz9y0AAOQfbm25wX/view?usp=drivesdk)
+
+The walkthrough starts at the live URL (`https://146-190-191-107.sslip.io`), signs in as `grace_test`, submits an answer with immediate grading, requests an AI explanation through the DigitalOcean Function, and then shows the live DigitalOcean Kubernetes dashboard: cluster topology, PostgreSQL persistence across a pod restart, HPA autoscaling under CPU load (2 to 5 pods), request logs, and Prometheus metrics.
+
 ## AI Assistance & Verification (Summary)
 
 ## Individual Contributions
