@@ -29,7 +29,7 @@ The whole project is under the assumption that users access the service through 
 
 As shown in Figure 1 below, users primarily interact with the Web Frontend, sending requests through the HTTPS Gateway to the Orchestrator for routing to application modules. The Authenticator verifies user identity by comparing the credentials provided by users against stored data. The Paper Manager calls the Paper Validator to check uploaded papers against the required JSON schema. The Grader checks submitted answers against the paper’s reference key, while the Progress Tracker saves practice progress. Each submission will be stored as an attempt, with a separate progress record identifying the learner’s current position. These modules share a PostgreSQL database allowing users to resume their work across sessions and devices.
 
-![Grace system architecture: browser frontend, HTTPS gateway, application modules, PostgreSQL, and persistent storage](https://github.com/Liyourong/grace/blob/dev/assets/grace-program-diagram.png?raw=true)
+![Grace system architecture: browser frontend, HTTPS gateway, application modules, PostgreSQL, and persistent storage](../assets/grace-program-diagram.png)
 
 *Figure 1. Grace system architecture*
 
@@ -93,7 +93,7 @@ Each developer will write module tests and resolve integration issues.
 
 ### 3.2 Major stages of development
 
-![Grace development Gantt chart showing milestones, task dependencies, and team responsibilities](https://github.com/Liyourong/grace/blob/dev/assets/gantt-chart.png?raw=true)
+![Grace development Gantt chart showing milestones, task dependencies, and team responsibilities](../assets/gantt-chart.png)
 
 *Figure 2. Grace development schedule and task dependencies*
 
@@ -134,7 +134,7 @@ We checked these assumptions through team discussion, local MVP testing, and AI-
 
 For cloud-orchestration-platform decisions, we asked AI to build demos for both Docker Swarm and Kubernetes and compared how they perform:
 
-![Orchestration decision flow: Initial Idea (Docker Swarm) to AI Demos (Swarm vs. K8s) to Check (PVC, HPA & CronJob) to Decision (Kubernetes DOKS)](https://github.com/Liyourong/grace/blob/dev/assets/orchestration-decision-flow.png?raw=true)
+![Orchestration decision flow: Initial Idea (Docker Swarm) to AI Demos (Swarm vs. K8s) to Check (PVC, HPA & CronJob) to Decision (Kubernetes DOKS)](../assets/orchestration-decision-flow.png)
 
 *Figure 3. Orchestration platform evaluation and decision flow*
 
