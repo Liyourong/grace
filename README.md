@@ -19,17 +19,17 @@ Grace helps you practice French with papers of multiple-choice, translation and 
 1. Open Grace and choose **Sign up**.
 2. Enter a username (3 to 32 letters, digits or underscores), your email and a password (8 to 128 characters), then choose **Send verification code**.
 
-![Registration form](docs/images/02-register.png)
+![Registration form](assets/02-register.png)
 
 3. Enter the six-digit code from the email and choose **Verify and create account**. Each code allows five attempts. **Resend code** unlocks after 60 seconds and sends the same code again.
 
-![Code entry](docs/images/03-verify-code.png)
+![Code entry](assets/03-verify-code.png)
 
 If no email arrives, check your spam folder, wait a minute and choose **Resend code**. After five wrong codes, choose **Use a different email** and start again.
 
 Your account starts with six starter papers. Sign in with your username and password. Usernames are not case-sensitive, so Alice and alice are the same account. Sessions last seven days, then Grace asks you to sign in again. Use the sign-out icon at the bottom of the sidebar to leave, and the monitor icon beside it to switch themes.
 
-![Overview after registration](docs/images/04-overview.png)
+![Overview after registration](assets/04-overview.png)
 
 ### 2. Open or add a paper
 
@@ -37,13 +37,13 @@ Your account starts with six starter papers. Sign in with your username and pass
 - To add one, choose **Upload a paper**, pick or drop a `.json` file (1 MiB maximum), choose **Upload**, then **Start practicing**. The page shows the required format: JSON with `format_version` 1, a `title` and a list of `questions`, each with an `id`, `type`, `prompt` and answers. `examples/french-basics.json` makes a good template. Each upload creates a new paper.
 - To organize papers, use **New folder** and the **⋯** menu beside a paper.
 
-![Paper saved after upload](docs/images/06-uploaded.png)
+![Paper saved after upload](assets/06-uploaded.png)
 
 ### 3. Generate a paper with AI
 
 Choose **Generate a paper** and describe the topic and level, such as "A2 French questions about travel". Pick 1 to 10 questions and optionally select question types; leave all types unchecked to let AI choose. Then choose **Generate with AI**, wait up to a minute, and open the result with **Open paper**. Generated papers appear under **My papers**.
 
-![Generate form](docs/images/07-generate.png)
+![Generate form](assets/07-generate.png)
 
 If generation is unavailable or busy, try again later or ask your DevOps contact.
 
@@ -51,7 +51,7 @@ If generation is unavailable or busy, try again later or ask your DevOps contact
 
 For multiple choice, click an option. For translation and sentence questions, type in **Your answer** and press Enter (Shift+Enter adds a line) or click the arrow button. Answers can be up to 2,000 characters. Translation and sentence answers are checked against the paper's accepted answers, so valid alternatives count. Grace immediately shows Correct or Incorrect, the reference answer and a short explanation.
 
-![Graded answer with Explain button](docs/images/10-feedback.png)
+![Graded answer with Explain button](assets/10-feedback.png)
 
 You can edit and resubmit an answer; Grace warns about unsubmitted changes. Move with **Previous**, **Next** or the question numbers. **Finish** shows a summary, and you can review your answers afterwards.
 
@@ -63,7 +63,7 @@ After an answer is graded, choose **Explain** for a short AI explanation. It app
 
 Sign in with the same username and password. The Overview shows **Continue practice** with your latest paper, question number and answered count. Choose **Continue** to return to that question. The Overview also totals your study time, which counts only active practice, and answered questions.
 
-![Overview on a second browser](docs/images/13-resume-overview.png)
+![Overview on a second browser](assets/13-resume-overview.png)
 
 Grace saves your position as you move between questions. If another device changed your progress, Grace asks you to review the latest position and try again.
 
