@@ -76,13 +76,11 @@ Only operator accounts see the **DevOps** sidebar link, which opens `/devops/` w
 ### Prerequisites
 
 - POSIX shell (macOS/Linux Terminal; WSL or Git Bash on Windows), Git, `curl` and Python 3
-- Running Docker with Compose v2 (easiest), or Rust 1.88+, Node.js 22.13+ and a running PostgreSQL 16+ server
+- Running Docker with Compose v2 (easiest); add `minikube` and `kubectl` for local Kubernetes, or Rust 1.88+, Node.js 22.13+ and running PostgreSQL 16+ without Docker
 
 ### Repository layout
 
-- `backend/`: Rust (Axum) API with `auth`, `papers` and `practice` modules, plus SQL migrations
-- `frontend/`: React and Vite single-page app
-- `dashboard/`: DevOps UI; `examples/`: sample papers; `functions/`: AI function; `k8s/`: manifests; `tests/`: tests
+- `backend/`: Rust API & SQL migrations; `frontend/`: React/Vite SPA; `dashboard/`: DevOps UI; `examples/`: sample papers; `functions/`: AI function; `k8s/`: manifests; `tests/`: tests
 
 ### Quick start (Docker Compose)
 
@@ -91,7 +89,23 @@ git clone https://github.com/Liyourong/grace.git && cd grace
 docker compose up --build -d --wait
 ```
 
-Open <http://localhost:8090> (edit `compose.yaml` if port 8090 is taken). The first build takes several minutes; rerun to rebuild. To register locally without SendGrid, put `DEMO_EMAIL=you@example.com` and `DEMO_CODE=123456` in an untracked `.env`, then run `docker compose up -d`.
+Open <http://localhost:8090> (edit `compose.yaml` if port 8090 is taken; first build takes minutes; rerun to rebuild). For local signup without SendGrid, put `DEMO_EMAIL=you@example.com` and `DEMO_CODE=123456` in an untracked `.env`, then run `docker compose up -d`.
+
+### Local Kubernetes (Minikube)
+
+```sh
+minikube start && minikube addons enable metrics-server
+docker build -t grace:local . && minikube image load grace:local
+kubectl apply -f k8s/base/namespace.yaml
+kubectl -n grace create secret generic grace-db --from-literal=password=grace_local_only
+kubectl -n grace create secret generic grace-sendgrid \
+  --from-literal=DEMO_EMAIL=you@example.com --from-literal=DEMO_CODE=123456
+kubectl apply -k k8s/minikube
+kubectl -n grace rollout status statefulset/db deployment/app
+kubectl -n grace port-forward svc/app 8090:80
+```
+
+Open <http://localhost:8090> (2 `app` pods, HPA 2–5, `db` StatefulSet on a 5 GiB PVC). Clean up with `kubectl delete -k k8s/minikube` (keeps PVC) or `kubectl delete ns grace` (deletes data).
 
 ### Without Docker
 
@@ -105,40 +119,31 @@ STATIC_DIR=../frontend/dist APP_ORIGINS=http://localhost:8080 \
 DEMO_EMAIL=you@example.com DEMO_CODE=123456 cargo run
 ```
 
-Open <http://localhost:8080> (use `sudo -u postgres psql` on Linux, or omit `-U postgres` on macOS Homebrew). After editing `frontend/`, run `npm run build` and refresh; no backend restart is needed. The Vite dev server has no API proxy.
+Open <http://localhost:8080> (Linux: `sudo -u postgres psql`; macOS Homebrew: omit `-U postgres`). After editing `frontend/`, run `npm run build` and refresh (no backend restart; Vite has no proxy).
 
-### Environment variables
+### Environment variables & external credentials
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Required PostgreSQL connection string |
-| `APP_ORIGINS` | Browser origins allowed to make changes; must match the address you open |
-| `STATIC_DIR`, `PORT` | Built frontend folder (default `../frontend`) and port (default 8080) |
-| `COOKIE_SECURE` | Set `true` only behind HTTPS |
-| `POSTGRES_PASSWORD` | Compose only; default `grace_local_only` |
-| `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | Verification emails |
-| `DEMO_EMAIL`, `DEMO_CODE` | One address may register once with this fixed code |
-| `GRACE_EXPLAIN_URL`, `GRACE_EXPLAIN_TOKEN` | AI generation and explanations |
-| `GRACE_TEST_PASSWORD_HASH` | Argon2id hash for operator `grace_test` (escape `$` as `$$` in `.env`) |
+| `DATABASE_URL` | PostgreSQL connection URL (required) |
+| `APP_ORIGINS` | Allowed browser origins (must match URL) |
+| `STATIC_DIR`, `PORT` | Frontend dir (default `../frontend`), port (`8080`) |
+| `COOKIE_SECURE` | `true` behind HTTPS only |
+| `POSTGRES_PASSWORD` | Compose only (default `grace_local_only`) |
+| `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | Verification emails (unset returns `503`) |
+| `DEMO_EMAIL`, `DEMO_CODE` | Fixed code for local signup without SendGrid |
+| `GRACE_EXPLAIN_URL`, `GRACE_EXPLAIN_TOKEN` | AI function (`functions/` holds `OPENAI_API_KEY`) |
+| `GRACE_TEST_PASSWORD_HASH` | Argon2id hash for `grace_test` (escape `$` as `$$` in `.env`) |
 
-Compose reads these from your shell or an untracked `.env`. Never commit secrets.
+Compose loads `.env`; Minikube reads `grace-db` and `grace-sendgrid` Secrets. Never commit secrets. Sign-in, uploads, starter papers, grading and resuming need no external credentials.
 
 ### PostgreSQL and persistent storage
 
-On startup, Grace applies `backend/migrations` and creates its auth tables automatically. Compose stores data in volume `pgdata` (`docker compose down` keeps it; `down -v` deletes it). Without Docker, data lives in your PostgreSQL directory. Inspect with `docker compose exec db psql -U grace -d grace`.
-
-### External credentials
-
-| Feature | Needs |
-| --- | --- |
-| Verification emails | SendGrid API key and verified sender; otherwise registration returns 503 |
-| AI generation and explanations | HTTPS URL and token of the function in `functions/`, which holds an `OPENAI_API_KEY`; otherwise both report "unavailable" |
-
-Without SendGrid, use `DEMO_EMAIL` and `DEMO_CODE` (above) to register once. Sign-in, uploads, starter papers, grading and resuming need no credentials.
+On startup, Grace applies `backend/migrations` (`0001_init`–`0007_devops`) and creates auth tables automatically. Data persists in Compose volume `pgdata` (`down` keeps it; `down -v` deletes it), Minikube PVC `data-db-0` (survives `kubectl -n grace delete pod db-0`), or your local PostgreSQL directory. Inspect Compose DB via `docker compose exec db psql -U grace -d grace`.
 
 ### Local tests
 
-Run from the repo root (first three need local Rust/Node; use port `8080` without Docker):
+Run from repo root (first three need local Rust/Node; use `:8080` without Docker):
 
 ```sh
 (cd backend && cargo test --locked)                # Rust unit tests
@@ -147,18 +152,15 @@ node --test tests/generate-paper.cjs               # AI function contract
 python3 tests/smoke.py http://localhost:8090       # Grace must be running
 ```
 
-CI (`.github/workflows/grace.yml`) runs these checks on every PR to `dev`. `smoke.py` checks the homepage, health endpoints and anonymous `401` responses; signed-in checks run only in CI's `grace-ci` and `grace-release` projects.
+CI (`.github/workflows/grace.yml`) runs these on PRs to `dev`. `smoke.py` checks public pages, health and anonymous `401`s; signed-in checks run only in CI.
 
-### Confirm Grace started
+### Confirm startup and workflows
 
-1. `docker compose ps` shows `db` healthy and `app` running.
-2. `docker compose logs app` ends with `grace listening on 0.0.0.0:8080`. On a first start it also lists `applied migration 0001_init` through `0007_devops`.
-3. `curl -i localhost:8090/health/ready` returns `200`. `curl -i localhost:8090/api/auth/me` returns `401` while signed out.
-4. The browser shows the **Welcome back** sign-in page.
+1. `docker compose ps` shows `db` healthy and `app` running (Minikube: `kubectl -n grace get pods,pvc,hpa`); logs end with `grace listening on 0.0.0.0:8080`.
+2. `curl -i localhost:8090/health/ready` returns `200`; `curl -i localhost:8090/api/auth/me` returns `401` (`:8080` without Docker).
+3. Sign up with `DEMO_EMAIL`/`DEMO_CODE`, answer a starter question, restart (`docker compose down && docker compose up -d` or `kubectl -n grace delete pod db-0`), and confirm the answer persists.
 
-Without Docker, use port 8080 and read the log in your terminal. Stop Grace with `docker compose down` (add `-v` only to delete data) or Ctrl+C.
-
-If signing in or registering fails with "Request origin not allowed" (HTTP 403), `APP_ORIGINS` does not match the address in your browser.
+HTTP 403 ("Request origin not allowed") means `APP_ORIGINS` mismatches the browser URL. Stop Compose with `docker compose down` (`-v` deletes data).
 
 ## Deployment Information
 
