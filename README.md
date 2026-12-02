@@ -298,7 +298,7 @@ Only operator accounts see the **DevOps** sidebar link, which opens `/devops/` w
 Start with Git on macOS (Apple Silicon or Intel) or Ubuntu or Debian Linux (arm64 or amd64). Run the following commands in one terminal. If you already have this checkout, start with the installer in the repository root.
 
 ```bash
-git clone --branch docs/organize-project-files https://github.com/Liyourong/grace.git
+git clone --branch dev https://github.com/Liyourong/grace.git
 cd grace
 bash scripts/install-prerequisites.sh
 ```
