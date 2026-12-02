@@ -75,8 +75,8 @@ Only operator accounts see the **DevOps** sidebar link, which opens `/devops/` w
 
 ### Prerequisites
 
-- Git, and Python 3 for the smoke test
-- Docker with Compose v2 (easiest), or Rust 1.85+, Node.js 22+ and PostgreSQL 16+
+- POSIX shell (macOS/Linux Terminal; WSL or Git Bash on Windows), Git, `curl` and Python 3
+- Running Docker with Compose v2 (easiest), or Rust 1.88+, Node.js 22.13+ and a running PostgreSQL 16+ server
 
 ### Repository layout
 
@@ -125,7 +125,7 @@ Compose reads these from your shell or an untracked `.env`. Never commit secrets
 
 ### PostgreSQL and persistent storage
 
-When it starts, Grace applies the SQL files in `backend/migrations` and creates its authentication tables, so an empty database needs no manual setup. Compose keeps data in the named volume `pgdata`: `docker compose down` preserves it, while `docker compose down -v` deletes it. Without Docker, data lives in your PostgreSQL data directory. Inspect it with `docker compose exec db psql -U grace -d grace`.
+On startup, Grace applies `backend/migrations` and creates its auth tables automatically. Compose stores data in volume `pgdata` (`docker compose down` keeps it; `down -v` deletes it). Without Docker, data lives in your PostgreSQL directory. Inspect with `docker compose exec db psql -U grace -d grace`.
 
 ### External credentials
 
