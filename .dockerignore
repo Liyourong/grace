@@ -1,4 +1,5 @@
 backend/target
 **/.DS_Store
+**/grace-services.txt
 frontend/node_modules
 frontend/dist

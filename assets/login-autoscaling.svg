@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="406" viewBox="0 0 740 406" role="img" aria-labelledby="title desc">
+  <title id="title">How new Grace application Pods begin serving logins</title>
+  <desc id="desc">The Service initially sends logins to two ready application Pods. In a Minikube test, CPU utilization reaches 110% against a 70% target. Kubernetes starts more Pods. Once four Pods are ready, all four serve the next login batch. Each new Pod handles two logins.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 9 5 1 9" fill="none" stroke="#21665e" stroke-width="1.6" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="738" height="404" rx="15" fill="#fcfdfb" stroke="#d3dfda"/>
+  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle" fill="#203b36">
+    <text x="370" y="36" font-size="22" font-weight="bold">Two more Pods start serving logins.</text>
+    <g fill="#ffffff" stroke="#a7bcb4" stroke-width="1.5">
+      <rect x="27" y="58" width="146" height="40" rx="9"/>
+      <rect x="263" y="58" width="214" height="40" rx="9" fill="#e6f1eb"/>
+      <rect x="554" y="58" width="160" height="40" rx="9"/>
+    </g>
+    <g font-size="18" font-weight="bold">
+      <text x="100" y="84">Service</text>
+      <text x="370" y="84">Application Pods</text>
+      <text x="634" y="84">Kubernetes</text>
+    </g>
+    <path d="M100 98v279 M370 98v279 M634 98v279" fill="none" stroke="#bccdc5" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <g fill="none" stroke="#21665e" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M100 143H367"/>
+      <path d="M634 231H373"/>
+      <path d="M100 340H367"/>
+    </g>
+    <g font-size="17">
+      <text x="235" y="132">Route logins to 2 ready Pods</text>
+      <text x="502" y="220">Start more Pods</text>
+      <text x="235" y="329">Route the next 10 logins</text>
+    </g>
+    <rect x="547" y="150" width="174" height="50" rx="8" fill="#faf2e1" stroke="#e1d2ad"/>
+    <text x="634" y="171" font-size="15">CPU target: 70%</text>
+    <text x="634" y="190" font-size="17" font-weight="bold">CPU reaches 110%</text>
+    <rect x="238" y="246" width="264" height="52" rx="8" fill="#e6f1eb" stroke="#c1d9cb"/>
+    <text x="370" y="267" font-size="15">New Pods pass the readiness check.</text>
+    <text x="370" y="287" font-size="17" font-weight="bold">4 Pods can now serve logins.</text>
+    <rect x="227" y="352" width="286" height="34" rx="8" fill="#e6f1eb" stroke="#c1d9cb"/>
+    <text x="370" y="374" font-size="17" font-weight="bold">Each new Pod serves 2 logins.</text>
+  </g>
+</svg>

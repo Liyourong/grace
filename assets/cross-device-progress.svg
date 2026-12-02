@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="406" viewBox="0 0 740 406" role="img" aria-labelledby="title desc">
+  <title id="title">How Grace keeps the latest practice position</title>
+  <desc id="desc">The laptop and phone open question 2 at revision 7. The phone saves question 3 first. Grace advances the revision to 8. Later, the laptop tries to save question 1 using revision 7. The revisions differ, so the saved position stays at question 3. The laptop reloads question 3 at revision 8.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 9 5 1 9" fill="none" stroke="#21665e" stroke-width="1.6" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="738" height="404" rx="15" fill="#fcfdfb" stroke="#d3dfda"/>
+  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle" fill="#203b36">
+    <text x="370" y="36" font-size="22" font-weight="bold">Both devices open question 2 at revision 7.</text>
+    <g fill="#ffffff" stroke="#a7bcb4" stroke-width="1.5">
+      <rect x="35" y="58" width="130" height="40" rx="9"/>
+      <rect x="263" y="58" width="214" height="40" rx="9" fill="#e6f1eb"/>
+      <rect x="575" y="58" width="130" height="40" rx="9"/>
+    </g>
+    <g font-size="18" font-weight="bold">
+      <text x="100" y="84">Laptop</text>
+      <text x="370" y="84">Grace · PostgreSQL</text>
+      <text x="640" y="84">Phone</text>
+    </g>
+    <path d="M100 98v277 M370 98v262 M640 98v277" fill="none" stroke="#bccdc5" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <g fill="none" stroke="#21665e" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M640 144H373"/>
+      <path d="M100 244H367"/>
+      <path d="M370 360H103"/>
+    </g>
+    <g font-size="17">
+      <text x="505" y="133">Save question 3 · revision 7</text>
+      <text x="235" y="233">Save question 1 · revision 7</text>
+      <text x="235" y="349">Reload question 3 · revision 8</text>
+    </g>
+    <g>
+      <rect x="235" y="156" width="270" height="52" rx="8" fill="#e6f1eb" stroke="#c1d9cb"/>
+      <text x="370" y="177" font-size="15">Revision 7 matches.</text>
+      <text x="370" y="197" font-size="17" font-weight="bold">Save question 3 at revision 8.</text>
+      <rect x="235" y="256" width="270" height="52" rx="8" fill="#faf2e1" stroke="#e1d2ad"/>
+      <text x="370" y="277" font-size="15">Revision 7 is older than 8.</text>
+      <text x="370" y="297" font-size="17" font-weight="bold">Keep question 3 at revision 8.</text>
+    </g>
+  </g>
+</svg>
