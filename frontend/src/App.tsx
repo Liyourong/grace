@@ -452,7 +452,9 @@ function GeneratePaper({ onExpired, onChanged, onOpen }: PaperActions) {
     } else if (result.status === 401) {
       onExpired("the paper could not be generated")
     } else {
-      setError(result.uncertain ? result.error.message + " Check My papers before trying again." : result.error.message)
+      const msg = result.error.message
+      const maybeSaved = result.uncertain && result.error.code !== "generation_unavailable"
+      setError(maybeSaved ? `${msg}${/[.!?]$/.test(msg) ? "" : "."} Check My papers before trying again.` : msg)
     }
   }
 
