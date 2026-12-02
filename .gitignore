@@ -4,4 +4,5 @@ backend/target/
 .env
 .env.*
 sendgrid-api-key*
+grace-services.txt
 __pycache__/

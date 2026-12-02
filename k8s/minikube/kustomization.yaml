@@ -1,12 +1,31 @@
-# Local cluster: image loaded with `minikube image load grace:local`, reached via port-forward on :8090.
+# The local cluster builds grace:local and serves it through a port-forward.
 resources:
   - ../base
 images:
   - name: grace
     newName: grace
     newTag: local
-# Let the rehearsal return to its two-Pod starting point between demonstrations.
 patches:
+  # Local service credentials can override existing mail settings without changing the demo Secret.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: { name: app }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: grace
+                envFrom:
+                  - configMapRef: { name: grace-config }
+                  - secretRef: { name: grace-sendgrid, optional: true }
+                  - secretRef: { name: grace-local-services, optional: true }
+                env:
+                  - name: SENDGRID_API_KEY
+                    $patch: delete
+                  - name: SENDGRID_FROM_EMAIL
+                    $patch: delete
+  # Let the rehearsal return to its two-Pod starting point between demonstrations.
   - patch: |-
       apiVersion: autoscaling/v2
       kind: HorizontalPodAutoscaler

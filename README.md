@@ -293,94 +293,156 @@ Only operator accounts see the **DevOps** sidebar link, which opens `/devops/` w
 
 ## 7. Development Guide
 
-### 7.1 Prerequisites
+### 7.1 Environment setup and configuration
 
-- POSIX shell (macOS/Linux Terminal; WSL or Git Bash on Windows), Git, `curl` and Python 3
-- Running Docker with Compose v2 (easiest); add `minikube` and `kubectl` for local Kubernetes, or Rust 1.88+, Node.js 22.13+ and running PostgreSQL 16+ without Docker
+Start with Git on macOS (Apple Silicon or Intel) or Ubuntu or Debian Linux (arm64 or amd64). Run the following commands in one terminal. If you already have this checkout, start with the installer in the repository root.
 
-### 7.2 Repository layout
-
-- `backend/`: Rust API & SQL migrations; `frontend/`: React/Vite SPA; `dashboard/`: DevOps UI; `examples/`: sample papers; `functions/`: AI function; `k8s/`: manifests; `tests/`: tests
-
-### 7.3 Quick start (Docker Compose)
-
-```sh
-git clone https://github.com/Liyourong/grace.git && cd grace
-docker compose up --build -d --wait
+```bash
+git clone --branch docs/organize-project-files https://github.com/Liyourong/grace.git
+cd grace
+bash scripts/install-prerequisites.sh
 ```
 
-Open <http://localhost:8090> (edit `compose.yaml` if port 8090 is taken; first build takes minutes; rerun to rebuild). For local signup without SendGrid, put `DEMO_EMAIL=you@example.com` and `DEMO_CODE=123456` in an untracked `.env`, then run `docker compose up -d`.
+The installer checks Docker, Minikube, `kubectl`, and `curl`. The container build supplies Rust and Node.js. Continue when the installer prints `Ready for the Grace Minikube setup.` If you just installed Docker Desktop on macOS, open it and finish its setup. On Linux, make sure your user can run `docker info`. To repeat the check, run `bash scripts/install-prerequisites.sh --check`.
 
-### 7.4 Local Kubernetes (Minikube)
+Start Minikube and build the application image. Keep this terminal open for the remaining steps.
 
-```sh
-minikube start && minikube addons enable metrics-server
-docker build -t grace:local . && minikube image load grace:local
-kubectl apply -f k8s/base/namespace.yaml
-kubectl -n grace create secret generic grace-db --from-literal=password=grace_local_only
-kubectl -n grace create secret generic grace-sendgrid \
-  --from-literal=DEMO_EMAIL=you@example.com --from-literal=DEMO_CODE=123456
-kubectl apply -k k8s/minikube
-kubectl -n grace rollout status statefulset/db deployment/app
-kubectl -n grace port-forward svc/app 8090:80
+```bash
+export GRACE_PROFILE=grace-local-guide
+mkdir -p "$HOME/.kube"
+export KUBECONFIG="$HOME/.kube/grace-local-guide.config"
+k() { kubectl --context "$GRACE_PROFILE" "$@"; }
+
+minikube start -p "$GRACE_PROFILE" --driver=docker
+minikube -p "$GRACE_PROFILE" addons enable metrics-server
+minikube -p "$GRACE_PROFILE" image build -t grace:local .
+
+k apply -f k8s/base/namespace.yaml
 ```
 
-Open <http://localhost:8090> (2 `app` pods, HPA 2–5, `db` StatefulSet on a 5 GiB PVC). Clean up with `kubectl delete -k k8s/minikube` (keeps PVC) or `kubectl delete ns grace` (deletes data).
+For verification email and AI, save the team's credentials file as `~/Downloads/grace-services.txt`. Demo signup, uploads, grading, and saved progress work without this file.
 
-### 7.5 Without Docker
+### 7.2 Database initialization
 
-```sh
-psql -U postgres -c "CREATE USER grace PASSWORD 'grace_local_only'" \
-                 -c "CREATE DATABASE grace OWNER grace"
-(cd frontend && npm ci && npm run build)
-cd backend
-DATABASE_URL=postgres://grace:grace_local_only@localhost:5432/grace \
-STATIC_DIR=../frontend/dist APP_ORIGINS=http://localhost:8080 \
-DEMO_EMAIL=you@example.com DEMO_CODE=123456 cargo run
+```bash
+# On an empty volume, PostgreSQL creates the grace database and the grace user.
+# At startup, Grace applies any pending database migrations.
+k -n grace create secret generic grace-db --from-literal=password=grace_local_only --dry-run=client -o yaml | k apply -f -
+k -n grace create secret generic grace-sendgrid --from-literal=DEMO_EMAIL=learner@example.test --from-literal=DEMO_CODE=123456 --dry-run=client -o yaml | k apply -f -
+k apply -k k8s/minikube
+k -n grace rollout status statefulset/db --timeout=5m
 ```
 
-Open <http://localhost:8080> (Linux: `sudo -u postgres psql`; macOS Homebrew: omit `-U postgres`). After editing `frontend/`, run `npm run build` and refresh (no backend restart; Vite has no proxy).
+### 7.3 Storage configuration
 
-### 7.6 Environment variables & external credentials
+The database StatefulSet requests a 5 GiB persistent volume for accounts, answers, and practice positions. Check the persistent volume claim after the database is ready.
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | PostgreSQL connection URL (required) |
-| `APP_ORIGINS` | Allowed browser origins (must match URL) |
-| `STATIC_DIR`, `PORT` | Frontend dir (default `../frontend`), port (`8080`) |
-| `COOKIE_SECURE` | `true` behind HTTPS only |
-| `POSTGRES_PASSWORD` | Compose only (default `grace_local_only`) |
-| `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | Verification emails (unset returns `503`) |
-| `DEMO_EMAIL`, `DEMO_CODE` | Fixed code for local signup without SendGrid |
-| `GRACE_EXPLAIN_URL`, `GRACE_EXPLAIN_TOKEN` | AI function (`functions/` holds `OPENAI_API_KEY`) |
-| `GRACE_TEST_PASSWORD_HASH` | Argon2id hash for `grace_test` (escape `$` as `$$` in `.env`) |
+```bash
+k -n grace get pvc data-db-0
+```
 
-Compose loads `.env`; Minikube reads `grace-db` and `grace-sendgrid` Secrets. Never commit secrets. Sign-in, uploads, starter papers, grading and resuming need no external credentials.
+Expect `STATUS` to show `Bound` and `CAPACITY` to show `5Gi`. A replacement database Pod uses the same volume. Deleting the Minikube profile removes the volume and its data.
 
-### 7.7 PostgreSQL and persistent storage
+### 7.4 Local development and testing, including instructions for verifying key features and workflows (automated testing is optional).
 
-On startup, Grace applies `backend/migrations` (`0001_init`–`0007_devops`) and creates auth tables automatically. Data persists in Compose volume `pgdata` (`down` keeps it; `down -v` deletes it), Minikube PVC `data-db-0` (survives `kubectl -n grace delete pod db-0`), or your local PostgreSQL directory. Inspect Compose DB via `docker compose exec db psql -U grace -d grace`.
+**Enable email and AI (optional).** If you saved the team's credentials file, run this command before opening Grace.
 
-### 7.8 Local tests
+```bash
+bash scripts/configure-local-services.sh
+```
 
-Run from repo root (first three need local Rust/Node; use `:8080` without Docker):
+<details>
+<summary>Alternative setup with your own credentials</summary>
+
+If you already have a Grace Function, supply your own `grace-services.txt`. Use one `NAME=value` line for each setting: `SENDGRID_FROM_EMAIL`, `SENDGRID_API_KEY`, `GRACE_EXPLAIN_URL`, and `GRACE_EXPLAIN_TOKEN`. Run the configuration command above.
+
+To deploy a new Grace Function, install [doctl](https://docs.digitalocean.com/reference/doctl/how-to/install/). Use a verified SendGrid sender and a key with **Mail Send** permission. Have a DigitalOcean token with `function:admin` permission and an OpenAI key with quota for `gpt-4.1-mini` ready.
+
+```bash
+doctl auth init
+doctl serverless install
+doctl serverless namespaces create --label grace-local-ai --region nyc1
+bash scripts/configure-local-services.sh --deploy-function
+```
+
+The namespace command is for first use. On later runs, use `doctl serverless connect grace-local-ai` to select the same namespace. Each deployment creates a new Function access token and configures Minikube to use it. The Function holds the OpenAI key.
+
+</details>
+
+**Open Grace.** Run the following command and keep the terminal open. The script prints the local URL after `/health/ready` succeeds.
+
+```bash
+bash scripts/open-local-grace.sh
+```
+
+1. **Register.** Open the printed URL. For demo signup, use `learner@example.test` with code `123456`. To verify email delivery, use a new email address you control and enter the code from your inbox.
+2. **Grade an answer.** Open **French Basics**. For question 1, select **Bonjour**. When Grace shows **Correct**, select **Next**.
+3. **Resume practice.** Open the same URL in a private browser window. Sign in with the same username and password. Select **Continue**. Grace should open question 2 and show question 1 as correct.
+4. **Upload a paper.** Save a copy of `examples/french-basics.json` and change its `title` to `Upload check`. Select **Upload a paper**, choose the copy, and select **Upload**. Open **Upload check** under **My papers** and confirm that the first question appears.
+5. **Check AI (optional).** Select **Generate a paper** and generate one question. Open the paper and submit an answer. Select **Explain**. An explanation should appear under the graded answer.
+
+<details>
+<summary>Optional: verify that progress survives a database Pod replacement</summary>
+
+Open **French Basics** and leave it on question 2. Press **Ctrl+C** in the terminal that runs Grace. Run these commands in that terminal:
+
+```bash
+k -n grace delete pod db-0
+k -n grace rollout status statefulset/db --timeout=5m
+bash scripts/open-local-grace.sh
+```
+
+Open the printed URL in a fresh browser session. Sign in and open **French Basics**. Check that question 2 opens and question 1 still shows as correct.
+
+</details>
+
+<details>
+<summary>Run a local code change</summary>
+
+After editing the application, press **Ctrl+C** in the Minikube terminal. From the repository root, rebuild the image and restart the application Pods.
+
+```bash
+minikube -p "$GRACE_PROFILE" image build -t grace:local .
+k -n grace rollout restart deployment/app
+bash scripts/open-local-grace.sh
+```
+
+Open the printed URL and repeat the workflow you changed.
+
+</details>
+
+<details>
+<summary>Check the running application from a terminal</summary>
+
+Keep the Minikube terminal open. Open a second terminal in the repository root. Run the commands below and paste the local Grace URL at the prompt. Expect HTTP 200 from the readiness check and HTTP 401 from the account check because the request has no session cookie.
 
 ```sh
-(cd backend && cargo test --locked)                # Rust unit tests
+printf 'Local Grace URL: '
+read -r BASE_URL
+curl -i "$BASE_URL/health/ready"
+curl -i "$BASE_URL/api/auth/me"
+```
+
+To check the public routes with Python 3, run this command in the same terminal.
+
+```sh
+python3 tests/smoke.py "$BASE_URL"
+```
+
+</details>
+
+<details>
+<summary>Run the automated tests (optional)</summary>
+
+For the backend tests, install stable Rust with Cargo. For the frontend checks and AI Function tests, install Node.js 24 with npm. Run these commands from the repository root.
+
+```sh
+(cd backend && cargo test --locked)
 (cd frontend && npm ci && npm run lint && npm run build)
-node --test tests/generate-paper.cjs               # AI function contract
-python3 tests/smoke.py http://localhost:8090       # Grace must be running
+node --test tests/generate-paper.cjs
 ```
 
-CI (`.github/workflows/grace.yml`) runs these on PRs to `dev`. `smoke.py` checks public pages, health and anonymous `401`s; signed-in checks run only in CI.
-
-### 7.9 Confirm startup and workflows
-
-1. `docker compose ps` shows `db` healthy and `app` running (Minikube: `kubectl -n grace get pods,pvc,hpa`); logs end with `grace listening on 0.0.0.0:8080`.
-2. `curl -i localhost:8090/health/ready` returns `200`; `curl -i localhost:8090/api/auth/me` returns `401` (`:8080` without Docker).
-3. Sign up with `DEMO_EMAIL`/`DEMO_CODE`, answer a starter question, restart (`docker compose down && docker compose up -d` or `kubectl -n grace delete pod db-0`), and confirm the answer persists.
-
-HTTP 403 ("Request origin not allowed") means `APP_ORIGINS` mismatches the browser URL. Stop Compose with `docker compose down` (`-v` deletes data).
+</details>
 
 ## 8. Deployment Information
 
