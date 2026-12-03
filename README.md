@@ -409,21 +409,6 @@ python3 tests/smoke.py "$BASE_URL"
 </details>
 
 <details>
-<summary>Alternative: run locally with Docker Compose and full integration checks</summary>
-
-For an isolated Compose test project, use a clean checkout and ensure port 8090 is free. Keep any existing `.env`; use the template defaults for this test:
-
-```sh
-test -f .env || cp .env.example .env
-COMPOSE_PROJECT_NAME=grace-ci docker compose up --build -d --wait
-COMPOSE_PROJECT_NAME=grace-ci python3 tests/smoke.py http://localhost:8090
-```
-
-Setting `COMPOSE_PROJECT_NAME=grace-ci` enables the full authenticated integration suite in [`tests/smoke.py`](tests/smoke.py) (paper validation, grading, folder isolation, and concurrent cross-device revision conflicts). Stop with `COMPOSE_PROJECT_NAME=grace-ci docker compose down` (add `-v` to reset the `pgdata` volume).
-
-</details>
-
-<details>
 <summary>Run the automated tests (optional)</summary>
 
 Install stable Rust/Cargo for backend tests and Node.js 24/npm for frontend and AI Function tests, then run from the repository root:
@@ -525,12 +510,16 @@ The team collaborated on frontend improvements, monitoring, deployment integrati
 
 ## 12. Lessons Learned and Concluding Remarks
 
-### 12.1 Evaluate scaling through learner-facing performance
+### 12.1 Our first end-to-end cloud deployment
 
-In our Minikube comparison at 120 scheduled workflows/s, two fixed Pods completed 83.75 workflows/s versus 79.89 with HPA. Although HPA reached five available Pods, final-minute answer p95 rose from 68.05 to 72.37 ms; sampled peak database connections rose from 19 to 38. Scaling worked without improving throughput in this run. The experiment neither identifies the bottleneck nor establishes production capacity. Next time, we would set latency targets, vary test order, and measure database pressure alongside CPU. [Results and limitations](dashboard/evidence/practice-pressure.md)
+Grace was our team's first experience taking a cloud service from local development to a public release. We packaged the application with Docker, ran it alongside PostgreSQL locally, and deployed it on DigitalOcean Kubernetes. Opening Grace through its public IP address made that work tangible. A learner could open a browser, create a paper, and submit an answer without installing any of our tools. Once someone could use Grace that way, we had a responsibility to keep their work safe the next time we deployed.
 
-### 12.2 Test two devices writing at the same time
+### 12.2 What we learned from a question we had missed
 
-Sharing PostgreSQL enabled cross-device continuity, but stale clients could still overwrite newer progress. Requiring `expected_revision` on answer and position updates and testing concurrent sessions in [`tests/smoke.py`](tests/smoke.py) verified that one write wins and stale updates return HTTP 409 without overwriting saved grades. Next time, we would define conflict rules and multi-session tests from the first release.
+The four of us brought different perspectives to Grace, and AI helped us explore ideas early. During the proposal review, our TA, Yiren Zhao, asked what would happen if a learner updated the same paper from two devices. Our team and our AI agents had both assumed that the learner would finish on one device before continuing on the other. We had overlooked the laptop tab that might still be open after the learner moved to their phone. We thank Yiren for that question. It changed how we defined a successful save and led us to test whether an older tab could overwrite newer progress.
 
-Grace brings a learner's papers, grades, and practice position into one service. A student can submit an answer before leaving class and continue on a phone later, with the saved grade and position intact even when a different application Pod serves the next request.
+### 12.3 Choosing what to build
+
+We thank Professor Chen for teaching us a wide range of cloud technologies and for the thoughtful feedback throughout the course. One question stayed with us. How much complexity could we justify for learners who wanted to practice for a few minutes and pick up where they left off? Professor Chen also encouraged us to consider who would read our work. A learner opening Grace needs to know how to resume a paper. A teammate maintaining Grace needs to understand how we protect that learner's progress. Those readers need different details.
+
+For us, learning to make those tradeoffs was the most valuable part of the project. There will always be another technology to try. With four people and a deadline, we had to decide which problems deserved our time, where a simpler design would serve our learners, and what we could responsibly maintain after deployment. We will carry those questions into our next project.
