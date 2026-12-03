@@ -460,6 +460,52 @@ The walkthrough starts at the live URL (`https://146-190-191-107.sslip.io`), sig
 
 ## 10. AI Assistance & Verification (Summary)
 
+### 10.1 Overview
+
+We used AI in three areas:
+
+- **Architecture exploration.** AI reduced the effort needed to prototype several designs before we committed to one. Our comparison of Docker Swarm and Kubernetes is one example. [See §10.2](#102-architecture-exploration)
+- **Documentation.** As the code changed, AI helped us maintain local technical notes as a project wiki. The notes recorded what each merge added and how the new code worked. Other AI agents could use the same notes to answer follow-up questions or continue the work.
+- **Frontend development.** We decided early to include a React frontend. AI helped us draft its architecture and identify the data each screen needed. We used that analysis to define the API requests and responses. The team implemented the corresponding Rust endpoints, and AI helped generate the React code that called them.
+
+In long sessions, earlier decisions could fall outside the model's context window. Its summary could then drift from the team's original intent. We also found that AI tended to endorse a design we proposed, even when another option deserved consideration. Deployment exposed a further limit: a successful run on one machine could leave assumptions about another machine untested. [See §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)
+
+### 10.2 Architecture Exploration
+
+#### Initial Team Reasoning
+
+Our initial idea for Grace came from a practical limitation in existing language learning apps mentioned in previous sections. We want a cloud service where users practice their custom language exercises.
+
+We formed two technical hypotheses initially. First, we defined a JSON schema so users could write exercises externally. Second, as our MVP already ran on Docker Compose, we assumed Docker Swarm would be the orchestration choice since it reuses Compose configuration.
+
+We also proposed an open question to investigate:
+- Which is more practical on DigitalOcean once we add persistent PostgreSQL storage, auto-scaling, and scheduled backups, Docker Swarm or Kubernetes?
+
+#### Exploration and Evaluation
+
+We checked these assumptions through team discussion, local MVP testing, and AI-assisted demos. Tests of our local Docker Compose + PostgreSQL setup confirmed that a mounted volume keeps user records across container restarts.
+
+For cloud-orchestration-platform decisions, we asked AI to build demos for both Docker Swarm and Kubernetes and compared how they perform:
+
+![Orchestration decision flow: Initial Idea (Docker Swarm) to AI Demos (Swarm vs. K8s) to Check (PVC, HPA & CronJob) to Decision (Kubernetes DOKS)](assets/orchestration-decision-flow.png)
+
+*Figure 3. Orchestration platform evaluation and decision flow*
+
+| Dimension | AI Demo A: Docker Swarm | AI Demo B: Kubernetes (`minikube` / DOKS) |
+| :--- | :--- | :--- |
+| **Initial Setup** | Directly reuses `docker-compose.yml` | More YAML upfront (`Deployment`, `Service`, `PVC`) |
+| **PostgreSQL Storage** | Must pin DB to one node (`node.role == manager`) or a rescheduled container mounts an empty local disk | Reattaches volumes across pod restarts using `do-block-storage` CSI and `PersistentVolumeClaims` |
+| **Auto-Scaling** | No built-in auto-scaler; needs custom scripts calling `docker service scale` | Built-in CPU/memory scaling via `HorizontalPodAutoscaler` |
+| **Backups** | Host crontab tied to one machine | Cluster `CronJob` and `Secret` running `pg_dump` |
+
+Although AI highlighted Swarm's quick setup, comparing both demos showed that Swarm creates maintenance issues for volume failover and scaling. We dropped the Swarm idea and chose Kubernetes (`minikube` locally, then DigitalOcean Kubernetes) because the extra YAML setup upfront saves us from writing custom workarounds for autoscaling, volume failover, and scheduled backups.
+
+### 10.3 A limitation of the AI-assisted deployment guide
+
+When we first tried the AI-assisted deployment guide, we could not open Grace in the browser. A successful Kubernetes rollout alone did not tell us whether a learner could reach the application. We revised the guide with Codex. The startup script now selects a free local port, configures Grace to accept requests from that address, and checks `/health/ready` through the port-forward before it prints the URL.
+
+We asked AI agents to repeat the setup from a clean checkout. On the test Mac, ports 8090 through 8092 were occupied. The script selected port 8093. A browser test submitted an answer and opened a fresh session. The learner returned to question 2 with question 1 still marked correct. A separate Ubuntu container test stopped at `docker info` because the Docker daemon was unavailable. That run exposed a gap in the Linux instructions and left first-time deployment on a native Linux host unverified. [Deployment test record](ai-session.md)
+
 ## 11. Individual Contributions
 
 ### 11.1 Minwen Chen — Authentication and Access Control
