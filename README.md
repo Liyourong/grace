@@ -13,289 +13,273 @@ Grace was developed by a four-member team for ECE1779 — Introduction to Cloud 
 
 ## 2. Motivation
 
-Language learners work toward specific goals, such as preparing for a proficiency exam, reviewing mistakes from assignments, or improving a particular grammar skill. Many learning platforms organize practice around predefined curricula, which may not align with learners' own study materials. Learners who prepare their own exercises often switch between question sheets, reference answers, and notes to check their work and track progress. Revisiting the same questions and keeping track of previous mistakes can require additional manual effort, especially when studying in short sessions or switching between devices.
+Many language-learning platforms enforce fixed curricula that do not match learners' own exam preparation or assignment mistakes. Learners who build custom exercises end up juggling separate question sheets, answer keys, and notes, making it tedious to track mistakes across short study sessions or multiple devices.
 
-Consider a student preparing for a French exam who wants to review relative pronouns. The student has collected exercises from class and previous mistakes but only has fifteen minutes to study before leaving home. After completing several questions on a laptop, the student wants to continue on a phone later without searching for the last completed question or checking earlier answers again. With Grace, the student can upload a custom quiz, receive immediate feedback, and resume from the saved position on another device. AI-generated exercises and on-demand explanations provide support when the student needs more practice or clarification.
-
-Our team chose this project because it addresses a practical learning problem while exploring how cloud computing can support continuous, personalized learning. By keeping exercises, submitted answers, and progress together in an accessible service, Grace reduces the administrative effort associated with self-directed practice. Learners can spend more time understanding their mistakes and developing their skills rather than managing their study materials and records.
+Consider a student reviewing French relative pronouns for fifteen minutes on a laptop before leaving home, then continuing on a phone later. With Grace, the student uploads a custom JSON quiz, gets immediate grading, and resumes at the exact saved question on another device—with AI-generated practice and on-demand explanations available when needed. Keeping exercises, answers, and progress in one stateful cloud service removes manual bookkeeping so learners stay focused on understanding mistakes.
 
 ## 3. Objectives
 
-Grace aims to deliver a personalized learning service while demonstrating practical cloud computing techniques. The project has five objectives:
+Grace delivers personalized language practice while demonstrating five cloud-engineering objectives:
 
-1. **Persistent learning progress:** Preserve submitted answers, grading results, practice positions, and study time across sessions and devices, while preventing outdated updates from overwriting newer progress.
-2. **Cloud deployment and scalability:** Deploy the containerized application on DigitalOcean Kubernetes and demonstrate request distribution, persistent database storage, and CPU-based application scaling.
-3. **Operational reliability:** Establish repeatable deployment and recovery procedures using automated tests, GitHub Actions, health checks, and scheduled PostgreSQL backups to DigitalOcean Spaces.
-4. **Personalized practice:** Support independent learning by allowing authenticated users to upload private, validated JSON quizzes on any subject or generate French practice quizzes with AI.
-5. **Immediate feedback:** Provide consistent grading for multiple-choice, translation, and sentence questions, with feedback and optional AI explanations.
+1. **Persistent learning progress:** Preserve answers, grades, practice positions, and active study time across sessions and devices while rejecting stale overwrites.
+2. **Cloud deployment and scalability:** Run containerized on DigitalOcean Kubernetes (DOKS) with request distribution, persistent PostgreSQL storage, and CPU-based autoscaling.
+3. **Operational reliability:** Ensure repeatable releases and recovery through automated tests, GitHub Actions CI/CD, health probes, and daily PostgreSQL backups to DigitalOcean Spaces.
+4. **Personalized practice:** Let authenticated users upload private, validated JSON quizzes on any subject or generate French quizzes with AI.
+5. **Immediate feedback:** Grade multiple-choice, translation, and sentence questions consistently with reference answers and optional AI explanations.
 
-These objectives are assessed through learner workflows, integration tests, deployment checks, database persistence demonstrations, and recorded scaling experiments.
+These objectives are verified via learner workflows, integration tests, deployment checks, database restart tests, and recorded scaling runs.
 
 ## 4. Technical Stack
 
-### Overview
+### 4.1 Overview
 
 | Layer | Technology and role |
 | --- | --- |
-| Browser | **React and TypeScript** display papers, submit answers, and show saved progress. |
-| Web entry | **Caddy** manages the HTTPS certificate and forwards requests to the application Service. |
-| Application | **Rust, Axum, and Tokio** serve the frontend and handle account, paper, and practice requests. |
-| Data and storage | **PostgreSQL 17** holds shared records. **Docker volumes** and **DigitalOcean block storage** preserve data in the local and cloud deployments, respectively. |
-| Containers and orchestration | **Docker** builds the image. **Docker Compose** runs local tests. **Kubernetes** runs on Minikube for rehearsals and on DigitalOcean Kubernetes (DOKS) for the live service. |
-| Build and release | **GitHub Actions** tests the image. **DigitalOcean Container Registry** stores it. **Kustomize** sets the release image in the deployment configuration. |
-| Scaling and monitoring | The **Horizontal Pod Autoscaler (HPA)** uses Kubernetes resource metrics to adjust replicas. **Prometheus** collects cluster and application metrics. |
-| Email verification | **SendGrid** delivers registration codes. |
-| AI services | A **Node.js** function on **DigitalOcean Functions** calls **OpenAI** to generate French papers and explain saved answers. |
-| Database backup | A **Kubernetes CronJob** runs `pg_dump` and sends a private archive to **DigitalOcean Spaces**. |
+| Browser | **React, TypeScript** — paper library, answer submission, progress display. |
+| Web entry | **Caddy** — automatic HTTPS certificates and reverse proxy to the app Service. |
+| Application | **Rust, Axum, Tokio** — static frontend serving plus auth, paper, and practice APIs. |
+| Data & storage | **PostgreSQL 17** with **Docker volumes** locally and **DigitalOcean block storage** on DOKS. |
+| Orchestration | **Docker** image, **Docker Compose** local tests, **Kubernetes** (Minikube rehearsals, **DOKS** production). |
+| Build & release | **GitHub Actions** CI/CD, **DigitalOcean Container Registry**, **Kustomize** overlays. |
+| Scaling & monitoring | **Kubernetes HPA** for replica scaling; **Prometheus** + SSE dashboard for metrics and traces. |
+| Email | **SendGrid** — registration verification codes. |
+| AI services | **Node.js** on **DigitalOcean Functions** calling **OpenAI** for paper generation and explanations. |
+| Backup | **Kubernetes CronJob** (`pg_dump`) uploading private archives to **DigitalOcean Spaces**. |
 
 ### 4.2 Cloud Architecture and Implementation
 
 <p align="center">
-  <a href="assets/grace-deployed-architecture.png"><img src="assets/grace-deployed-architecture.png" alt="Grace deployment. Browser requests pass through Caddy and the application Service to a ready Rust Pod. All application Pods share PostgreSQL and its persistent volume. Solid arrows show the practice and storage paths. Dashed arrows show supporting operations." width="640"></a>
+  <a href="assets/grace-deployed-architecture.png"><img src="assets/grace-deployed-architecture.png" alt="Grace DOKS architecture diagram" width="640"></a>
 </p>
 
-<p align="center"><em>Figure 1. Grace architecture on DigitalOcean Kubernetes.</em></p>
+<p align="center"><em>Figure 4.1. Grace architecture on DigitalOcean Kubernetes.</em></p>
 
-Caddy forwards an answer to the application Service, which routes it to a ready Pod. The Pod checks the learner’s session, reads the question, and grades the answer. Grace returns the grade after PostgreSQL commits the answer, grade, and practice position in one transaction.
+Caddy forwards requests to the application Service, which routes them to a ready Rust Pod. The Pod verifies the session, grades the answer, and returns the result only after PostgreSQL commits the answer, grade, and updated position in one transaction.
 
 ### 4.3 Containerization and Local Development
 
 #### 4.3.1 Design Choice — Package the three modules in one application image
 
-Authentication, papers, and practice share one Rust application. A multistage Docker build packages the Rust executables and React frontend in one image that runs as an unprivileged user. During development and integration tests, Compose starts the application after PostgreSQL passes its health check.
+Authentication, papers, and practice share one Rust service. A multistage Docker build bundles the Rust binaries and React frontend into a single image running as an unprivileged user (`nobody`). In local development and CI, Compose starts the app after PostgreSQL passes its health check.
 
 #### 4.3.2 Design Trade-off — One release, shared scaling
 
-One image lets module owners test and release their work together. A grading change requires a release of the whole application. Scaling grading also adds replicas of the other two modules.
+One image lets module owners test and release together, but any grading change redeploys the full app and scaling grading scales all three modules jointly.
 
 ### 4.4 State Management and Persistent Storage
 
 #### 4.4.1 Design Choice — Share progress in PostgreSQL and check each revision
 
-All application Pods read the same learner records from PostgreSQL. Each learner’s practice position on each paper has a revision number. Grace checks the revision in the transaction that saves the answer, grade, and position.
-
-In a test, two sessions tried to update the same revision. One write succeeded. The other returned HTTP 409, and the first write remained intact.
-
-The database stores the latest answer for each question. A PersistentVolumeClaim (PVC) lets a replacement database Pod attach the existing block volume.
+All Pods share learner state in PostgreSQL, where each learner–paper position carries a revision number checked inside the write transaction. In a concurrent two-session test, one write succeeded while the stale update returned HTTP 409 without overwriting the first write. A PersistentVolumeClaim (PVC) attaches the existing block volume to any replacement database Pod.
 
 #### 4.4.2 Design Trade-off — Persistent data, brief database downtime
 
-A single PostgreSQL instance gives all replicas a consistent record. The volume preserves data across Pod replacement, but learners must wait for PostgreSQL to become ready before they can resume.
+A single PostgreSQL StatefulSet guarantees consistent reads across app replicas and preserves data across Pod restarts, at the cost of brief downtime while PostgreSQL restarts.
 
 ### 4.5 Kubernetes Orchestration and Scaling
 
 #### 4.5.1 Design Choice — Use CPU to scale application Pods on DigitalOcean Kubernetes
 
-Swarm offered a shorter path from our Compose prototype. We chose Kubernetes to manage application scaling, persistent volumes, and scheduled backups together. Our prototype already ran on DigitalOcean, so we could reuse that environment and keep block storage, Functions, and Spaces in one region.
+Although Swarm reused Compose faster, we chose Kubernetes on DigitalOcean to unify autoscaling, CSI persistent volumes, and CronJob backups in the same region as Functions and Spaces.
 
-The HPA adjusts the Deployment between two and five application Pods. A new Pod must complete a PostgreSQL query within two seconds to pass its readiness check. The Service can route around an unavailable application Pod. A restart of the single Caddy replica can still interrupt public access.
+The HPA scales the Deployment from two to five Pods. New Pods must pass a 2-second PostgreSQL readiness query before receiving traffic. The Service routes around failed app Pods, though restarting the single Caddy replica still briefly interrupts public access.
 
 #### 4.5.2 Design Trade-off — More application replicas, more database connections
 
-Kubernetes adds configuration work, and DigitalOcean supplies the registry and volumes. Each extra application Pod also opens a PostgreSQL connection pool. At 15 scheduled practice workflows per second on Minikube, peak sampled connections rose from three with two fixed Pods to eight with autoscaling. Both runs peaked at one active database session, and five-second samples showed no lock waits. [Section 5.2](#52-live-operations-and-autoscaling) shows when new Pods began serving logins.
+Kubernetes adds manifest complexity, and each replica opens a PostgreSQL pool. In our [measured Minikube HPA comparison](dashboard/evidence/practice-hpa.md) (15 workflows/s), peak sampled connections rose from three (2 fixed Pods) to eight (autoscaled), while active DB sessions stayed at one with zero sampled lock waits. [Section 5.2](#52-live-operations-and-autoscaling) shows new Pods serving logins.
 
 ### 4.6 Deployment and Release Verification
 
 #### 4.6.1 Design Choice — Test the release image and verify the public site
 
-GitHub Actions runs module, frontend, and function checks. On a push to `dev`, it tests the release image with PostgreSQL in Compose and deploys the tested image to DOKS. It compares the public homepage and frontend files with the image contents. If a rollout check fails after the image change, it attempts to restore the previous image and checks the public homepage.
+GitHub Actions runs Rust, frontend, and Function tests. On pushes to `dev`, it tests the built image with PostgreSQL in Compose, deploys to DOKS, and checks that the public homepage and assets match the image. Failed post-rollout checks trigger an automatic rollback to the previous image and re-verify the homepage.
 
 #### 4.6.2 Design Trade-off — A second image test adds release time
 
-A second Compose run costs release time but catches packaging errors before rollout. An image rollback can restore service only if the previous code still works with the deployed database schema.
+Testing the built image in Compose adds release latency but catches packaging errors pre-rollout. Image rollback works only while the deployed database schema stays backward-compatible.
 
 ### 4.7 Monitoring and Observability
 
 #### 4.7.1 Design Choice — Trace requests with readiness events, metrics, and logs
 
-Kubernetes events show when a Pod becomes ready. Operators use Prometheus metrics to inspect load and request logs to identify the serving Pod or trace an answer through lookup, grading, and storage.
+Prometheus scrapes node, kubelet, and Grace metrics every 15 seconds ([Prometheus config](k8s/monitoring/prometheus-values.yaml)), while the [operations dashboard](dashboard/README.md) ([manifest](k8s/monitoring/dashboard.yaml)) streams live topology and Pod readiness events over Server-Sent Events (SSE) and queries PostgreSQL for seven-day request traces across lookup, grading, and storage.
 
 #### 4.7.2 Design Trade-off — Pod-level visibility depends on cluster availability
 
-A cluster outage takes the dashboard offline. An external HTTPS readiness probe still lets operators check whether learners can reach the service.
+A cluster outage takes Prometheus and the dashboard offline, and in-cluster Alertmanager is disabled (`alertmanager.enabled: false`). External availability alerting therefore relies on DigitalOcean Uptime (linked via `UPTIME_URL`) and an external HTTPS readiness probe.
 
 ### 4.8 External Service Integration
 
 #### 4.8.1 Design Choice — Run AI in a function and grade answers in Rust
 
-Rust grades each answer. A DigitalOcean Function calls OpenAI for paper generation and optional explanations. Grace validates generated papers before saving them. In a function test, a request for two questions produced only one, and the function rejected it.
+Rust grades answers deterministically, while a DigitalOcean Function calls OpenAI for paper generation and optional explanations. Generated papers pass the same validator before storage (in a function test, returning one question instead of two was rejected).
 
 #### 4.8.2 Design Trade-off — On-demand AI adds an external dependency
 
-An external call can time out. Grace releases the database connection before requesting an explanation, so a slow AI response does not occupy a connection needed for practice.
+Because external AI calls can time out, Grace releases the PostgreSQL connection before calling the Function so slow responses never starve practice traffic.
 
 ## 5. Features
 
-### Overview
-
-| Feature | How it meets the project objective in [§3](#3-objectives) | Course requirement demonstrated |
+| Feature | How it meets the objective in [§3](#3-objectives) | Course requirements demonstrated |
 | --- | --- | --- |
-| [5.1 Cross-device progress](#51-cross-device-progress-and-study-time) | **1. Persistent learning progress.** Learners resume at their saved question across devices. | 1. PostgreSQL and persistent storage |
-| [5.2 Live operations and autoscaling](#52-live-operations-and-autoscaling) | **2. Cloud deployment and scalability.** Operators can see new application Pods serve requests under load. | 1. Orchestration approach: Docker Swarm or Kubernetes<br>2. Monitoring and observability<br>3. Real-time functionality<br>4. Auto-scaling and high availability |
-| [5.3 Release and recovery](#53-release-reliability-and-data-recovery) | **3. Operational reliability.** Operators verify each release and keep daily recovery copies of learner records. | 1. PostgreSQL and persistent storage<br>2. CI/CD pipeline<br>3. Backup and recovery |
-| [5.4 Private paper library](#54-private-paper-library-and-personalized-practice) | **4. Personalized practice.** Learners build a private library from uploaded or generated papers. | 1. Serverless integration<br>2. Security enhancements<br>3. Integration with external services |
-| [5.5 Grading and explanations](#55-grading-feedback-and-ai-explanations) | **5. Immediate feedback.** Learners get a grade on submission and can request an explanation. | 1. Serverless integration<br>2. Integration with external services |
+| [5.1 Cross-device progress](#51-cross-device-progress-and-study-time) | **1. Persistent learning progress.** Learners resume at their saved question across devices. | PostgreSQL and persistent storage |
+| [5.2 Live operations & autoscaling](#52-live-operations-and-autoscaling) | **2. Cloud deployment and scalability.** Operators observe new application Pods serving traffic under load. | Kubernetes orchestration, Monitoring and observability, Real-time (SSE), Auto-scaling and HA |
+| [5.3 Release & recovery](#53-release-reliability-and-data-recovery) | **3. Operational reliability.** Releases are verified end-to-end and learner records are backed up daily. | PostgreSQL and persistent storage, CI/CD pipeline, Backup and recovery |
+| [5.4 Private paper library](#54-private-paper-library-and-personalized-practice) | **4. Personalized practice.** Learners build a private library from uploaded or AI-generated papers. | Serverless integration, Security enhancements, External services |
+| [5.5 Grading & explanations](#55-grading-feedback-and-ai-explanations) | **5. Immediate feedback.** Learners receive deterministic grades on submission and optional AI explanations. | Serverless integration, External services |
 
 ### 5.1 Cross-Device Progress and Study Time
 
-In Figure 5.1, the learner selects **Continue** on a phone while the same paper is open on a laptop. Both devices show question 2 at revision 7. The phone saves question 3 first, advancing the revision to 8. When the laptop tries to save question 1 with revision 7, Grace keeps question 3 and the laptop reloads it.
+In Figure 5.1, the learner selects **Continue** on a phone while the same paper is open on a laptop. Both devices show question 2 at revision 7. The phone saves question 3 first, advancing the revision to 8. When the laptop tries to save question 1 with revision 7, Grace rejects the stale update, keeps question 3, and prompts the laptop to reload it.
 
 <p align="center">
-  <a href="assets/cross-device-progress.svg"><img src="assets/cross-device-progress.svg" alt="The phone saves question 3. The laptop later tries to save question 1 with an older revision, then reloads the phone’s saved position." width="640"></a>
+  <a href="assets/cross-device-progress.svg"><img src="assets/cross-device-progress.svg" alt="Cross-device revision conflict" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 5.1. Two devices share one practice position.</em></p>
 
-The Overview counts active practice across devices. The timer pauses when the learner leaves the tab or stops interacting for two minutes. In an integration test, intervals of 15 and 10 seconds overlapped by five seconds. PostgreSQL counted 20 seconds, even when one device submitted its interval twice.
+The Overview totals active practice across devices, pausing when the learner leaves the tab or stays idle for two minutes. In an integration test, intervals of 15 and 10 seconds overlapped by five seconds, and one device submitted its interval twice; PostgreSQL still counted exactly 20 seconds.
 
 ### 5.2 Live Operations and Autoscaling
 
-In Figure 5.2, two application Pods serve logins on Minikube. Average CPU use reaches 110% of requested CPU, above the HPA target of 70%. Kubernetes adds Pods, and the Service routes traffic to them once they pass the readiness check.
-
-All ten logins in the next batch succeeded. The logs showed that each new Pod handled two. After the load stopped and the cooldown ended, the application returned to two Pods.
+In Figure 5.2, two application Pods serve logins on Minikube until average CPU reaches 110% of requested CPU—above the 70% HPA target. Kubernetes adds Pods, and the Service routes traffic to them once they pass readiness. All ten logins in the next batch succeeded, with logs confirming that each new Pod served two. After load stopped and cooldown ended, the deployment returned to two Pods.
 
 <p align="center">
-  <a href="assets/login-autoscaling.svg"><img src="assets/login-autoscaling.svg" alt="The Service routes logins to two ready Pods. CPU rises above target. Kubernetes adds Pods, and both new Pods handle logins after they pass the readiness check." width="640"></a>
+  <a href="assets/login-autoscaling.svg"><img src="assets/login-autoscaling.svg" alt="Minikube HPA autoscaling" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 5.2. New Pods serve logins in Minikube.</em></p>
 
-The dashboard shows when each Pod becomes ready. Its request logs let operators confirm when that Pod serves a learner. In the separate [DOKS demonstration](#9-video-demo), operators saw the application scale from two Pods to five. [View the dashboard with two ready Pods](assets/feature-live-operations.png).
+The [operations dashboard](dashboard/README.md) streams live cluster topology and Pod readiness events over Server-Sent Events (`EventSource`), while its request logs confirm when each new Pod serves a learner. In the [DOKS demonstration](#9-video-demo), Grace scaled from two Pods to five ([view the dashboard with two ready Pods](assets/feature-live-operations.png)).
 
 ### 5.3 Release Reliability and Data Recovery
 
-Figure 5.3 shows both jobs passing for a `dev` release. The verify job tests the application image. The deploy job checks that the commit is still current, deploys the image, and verifies the files learners receive.
+Figure 5.3 shows both GitHub Actions jobs passing for a `dev` release: `verify` tests the built image, and `deploy` confirms the commit is still current, updates DOKS, and verifies the live frontend files learners receive. In the [DOKS video](#9-video-demo), a replacement PostgreSQL Pod reattached the existing volume and the learner reopened the saved answer after the restart.
 
-In the [DOKS video](#9-video-demo), a replacement database Pod attached the existing volume. The learner reopened the saved answer after the restart.
-
-Each day at 05:00 Toronto time, a CronJob uploads a PostgreSQL archive to DigitalOcean Spaces and verifies the upload before removing archives older than seven days. The recovery runbook directs operators to restore an archive into an empty database and check a learner’s paper, answer, and practice position there.
+Daily at 05:00 Toronto time, the [PostgreSQL backup CronJob](k8s/doks/backup.yaml) uploads a compressed archive to DigitalOcean Spaces and verifies the upload before pruning archives older than seven days. The [backup and restore runbook](k8s/doks/README.md) directs operators to restore an archive into an empty database and verify a learner's paper, answer, and practice position there.
 
 <p align="center">
-  <a href="assets/feature-release.png"><img src="assets/feature-release.png" alt="GitHub Actions shows successful verify and deploy jobs for a push to dev." width="640"></a>
+  <a href="assets/feature-release.png"><img src="assets/feature-release.png" alt="GitHub Actions release jobs" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 5.3. GitHub Actions verifies and deploys the release.</em></p>
 
 ### 5.4 Private Paper Library and Personalized Practice
 
-Grace creates the account and first session when the learner enters the code delivered by SendGrid. The learner can upload a JSON paper on any subject that fits the question formats or request French exercises by topic, count, and question type.
+Grace creates the account and first session when the learner verifies a six-digit code delivered by SendGrid. Learners can upload JSON papers on any subject fitting the supported question formats or generate French papers by topic, count, and question type. Both paths run the same validator before storage (with extra count and type checks for AI output). Figure 5.4 shows an upload rejected for an invalid option, a repeated question ID, and a missing answer list.
 
-Both paths use the same validator before a paper enters the private library. For generated papers, Grace also checks the requested question count and types. Figure 5.4 shows an upload rejected for an invalid option, a repeated question ID, and a missing answer list.
-
-Grace takes paper ownership from the signed-in session. In a test, the uploaded file named a different owner. The uploader could open the paper, and a second learner received HTTP 404. Deleting a folder kept the paper, its saved answers, and its practice position.
+Paper ownership always comes from the signed-in session. In tests, an uploaded file naming a different owner still belonged to the uploader, a second learner received HTTP 404, and deleting a folder preserved its papers, saved answers, and practice positions.
 
 <p align="center">
-  <a href="assets/feature-paper-validation.png"><img src="assets/feature-paper-validation.png" alt="The upload form lists three validation errors. The learner’s saved paper is visible in the Travel French folder." width="640"></a>
+  <a href="assets/feature-paper-validation.png"><img src="assets/feature-paper-validation.png" alt="Paper upload validation errors" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 5.4. Grace flags three errors in an uploaded paper.</em></p>
 
 ### 5.5 Grading, Feedback, and AI Explanations
 
-Grace compares a choice with the answer key or matches normalized text against accepted answers. Grace keeps the answer key hidden until submission. The learner can then review the original answer, grade, reference answer, and feedback. Figure 5.5 shows an updated score after a correction. The answered count stays at one.
+Grace grades multiple-choice selections directly and matches normalized text against accepted answers while keeping answer keys hidden until submission. Learners then review their original answer, grade, reference answer, and feedback; Figure 5.5 shows an updated score after a correction while keeping the answered count at one.
 
-Selecting **Explain** sends the saved answer, grade, and reference answer to the AI function after Grace checks access. If the learner changes questions, the browser discards the earlier response. If the call times out, the learner can retry or continue with the saved grade.
+Selecting **Explain** sends the saved answer, grade, and reference answer to the AI Function after access checks. Switching questions discards any in-flight explanation for the previous question, and timeouts let the learner retry or continue with the saved grade.
 
 <p align="center">
-  <a href="assets/feature-grading.png"><img src="assets/feature-grading.png" alt="The corrected answer has a green check, a reference answer, and feedback. The counter shows one answered and one correct." width="640"></a>
+  <a href="assets/feature-grading.png"><img src="assets/feature-grading.png" alt="Graded answer feedback" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 5.5. Correcting an answer keeps the answered count at one.</em></p>
 
 ## 6. User Guide
 
-Grace helps you practice French with papers of multiple-choice, translation and sentence questions. Your answers and position are saved to your account.
+Grace helps you practice French with multiple-choice, translation, and sentence questions, saving your answers and position to your account.
 
 ### 6.1 Register and verify your email
 
 1. Open Grace and choose **Sign up**.
-2. Enter a username (3 to 32 letters, digits or underscores), your email and a password (8 to 128 characters), then choose **Send verification code**.
+2. Enter a username (3–32 letters, digits, or underscores), email, and password (8–128 characters), then choose **Send verification code**.
 
 <p align="center">
-  <a href="assets/02-register.png"><img src="assets/02-register.png" alt="Registration form" width="640"></a>
+  <a href="assets/02-register.png"><img src="assets/02-register.png" alt="Registration" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.1. Account registration.</em></p>
 
-3. Enter the six-digit code from the email and choose **Verify and create account**. Each code allows five attempts. **Resend code** unlocks after 60 seconds and sends the same code again.
+3. Enter the six-digit email code and choose **Verify and create account**. Each code allows five attempts; **Resend code** unlocks after 60 seconds and resends the same code.
 
 <p align="center">
-  <a href="assets/03-verify-code.png"><img src="assets/03-verify-code.png" alt="Code entry" width="640"></a>
+  <a href="assets/03-verify-code.png"><img src="assets/03-verify-code.png" alt="Verification" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.2. Email verification.</em></p>
 
-If no email arrives, check your spam folder, wait a minute and choose **Resend code**. After five wrong codes, choose **Use a different email** and start again.
+If no email arrives, check spam, wait a minute, and choose **Resend code**. After five wrong attempts, choose **Use a different email** to restart.
 
-Your account starts with six starter papers. Sign in with your username and password. Usernames are not case-sensitive, so Alice and alice are the same account. Sessions last seven days, then Grace asks you to sign in again. Use the sign-out icon at the bottom of the sidebar to leave, and the monitor icon beside it to switch themes.
+New accounts start with six starter papers. Usernames are case-insensitive (`Alice` and `alice` match), and sessions last seven days. Use the bottom sidebar icons to sign out or switch themes.
 
 <p align="center">
-  <a href="assets/04-overview.png"><img src="assets/04-overview.png" alt="Overview after registration" width="640"></a>
+  <a href="assets/04-overview.png"><img src="assets/04-overview.png" alt="Overview" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.3. Learning overview after signup.</em></p>
 
 ### 6.2 Open or add a paper
 
-- To open a paper, pick it under **My papers**, or choose **Start practicing** or **Continue** on the Overview.
-- To add one, choose **Upload a paper**, pick or drop a `.json` file (1 MiB max), choose **Upload**, then **Start practicing**. The page shows the format: JSON with `format_version` 1, `title` and `questions` (`id`, `type`, `prompt`, answers). Use `examples/french-basics.json` as a template (change `title` to avoid duplicating the starter paper). Each upload creates a new paper.
-- To organize papers, use **New folder** and the **⋯** menu beside a paper.
+- Open a paper from **My papers**, **Start practicing**, or **Continue** on the Overview.
+- To upload one, choose **Upload a paper**, drop or pick a `.json` file (1 MiB max), and click **Upload**. Files use `format_version: 1`, `title`, and `questions` (`id`, `type`, `prompt`, answers). Use `examples/french-basics.json` as a template with a new `title`; each upload creates a new paper.
+- Organize papers with **New folder** and the **⋯** menu beside each paper.
 
 <p align="center">
-  <a href="assets/06-uploaded.png"><img src="assets/06-uploaded.png" alt="Paper saved after upload" width="640"></a>
+  <a href="assets/06-uploaded.png"><img src="assets/06-uploaded.png" alt="Uploaded paper" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.4. A paper saved after upload.</em></p>
 
 ### 6.3 Generate a paper with AI
 
-Choose **Generate a paper** and describe the topic and level, such as "A2 French questions about travel". Pick 1 to 10 questions and optionally select question types; leave all types unchecked to let AI choose. Then choose **Generate with AI**, wait up to a minute, and open the result with **Open paper**. Generated papers appear under **My papers**.
+Choose **Generate a paper**, describe the topic and level (such as `"A2 French questions about travel"`), pick 1–10 questions, and optionally select question types (leave all unchecked to let AI choose). Click **Generate with AI**, wait up to a minute, then open the result via **Open paper** or **My papers**. If generation is unavailable or busy, try again later or contact DevOps.
 
 <p align="center">
-  <a href="assets/07-generate.png"><img src="assets/07-generate.png" alt="Generate form" width="640"></a>
+  <a href="assets/07-generate.png"><img src="assets/07-generate.png" alt="AI generator" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.5. AI paper generation.</em></p>
 
-If generation is unavailable or busy, try again later or ask your DevOps contact.
-
 ### 6.4 Submit an answer
 
-For multiple choice, click an option. For translation and sentence questions, type in **Your answer** and press Enter (Shift+Enter adds a line) or click the arrow button. Answers can be up to 2,000 characters. Translation and sentence answers are checked against the paper's accepted answers, so valid alternatives count. Grace immediately shows Correct or Incorrect, the reference answer and a short explanation.
+Click an option for multiple choice. For translation and sentence questions, type in **Your answer** (up to 2,000 characters) and press Enter (Shift+Enter adds a line) or click the arrow button. Grace matches accepted answer variants automatically and immediately displays Correct or Incorrect, the reference answer, and a short explanation.
 
 <p align="center">
-  <a href="assets/10-feedback.png"><img src="assets/10-feedback.png" alt="Graded answer with Explain button" width="640"></a>
+  <a href="assets/10-feedback.png"><img src="assets/10-feedback.png" alt="Graded feedback" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.6. Feedback on a submitted answer.</em></p>
 
-You can edit and resubmit an answer; Grace warns about unsubmitted changes. Move with **Previous**, **Next** or the question numbers. **Finish** shows a summary, and you can review your answers afterwards.
+You can edit and resubmit answers (Grace warns about unsubmitted edits). Navigate with **Previous**, **Next**, or question numbers, and click **Finish** for a summary you can review afterwards.
 
 ### 6.5 Request an explanation
 
-After an answer is graded, choose **Explain** for a short AI explanation. It appears under **Additional explanation** and never changes your grade. If you edited the answer, submit it first. If you see "Explanation is temporarily unavailable," choose **Retry Explain** later.
+After grading, choose **Explain** for a short AI explanation under **Additional explanation**; it never changes your grade. Submit any edited answer first, and use **Retry Explain** if temporarily unavailable.
 
 ### 6.6 Resume on another device
 
-Sign in with the same username and password. The Overview shows **Continue practice** with your latest paper, question number and answered count. Choose **Continue** to return to that question. The Overview also totals your study time, which counts only active practice, and answered questions.
+Sign in with the same credentials on another device. Overview shows **Continue practice** with your latest paper, question number, and answered count—click **Continue** to return directly to that question. Overview also totals active study time and answered questions.
 
 <p align="center">
-  <a href="assets/13-resume-overview.png"><img src="assets/13-resume-overview.png" alt="Overview on a second browser" width="640"></a>
+  <a href="assets/13-resume-overview.png"><img src="assets/13-resume-overview.png" alt="Resume overview" width="640"></a>
 </p>
 
 <p align="center"><em>Figure 6.7. Saved progress in a second browser.</em></p>
 
-Grace saves your position as you move between questions. If another device changed your progress, Grace asks you to review the latest position and try again.
+Grace saves your position as you navigate. If another device changed progress concurrently, Grace asks you to reload the latest position and try again.
 
 ### 6.7 Features that require DevOps access
 
-Only operator accounts see the **DevOps** sidebar link, which opens `/devops/` with cluster topology, metrics, readiness, logs and load tests. DevOps must also configure SendGrid for verification emails and an AI function for generation and explanations. Without them, those features report as unavailable.
+Only operator accounts see the **DevOps** sidebar link (`/devops/`) for cluster topology, metrics, readiness, logs, and load tests. SendGrid email verification and the AI Function require operator configuration; without them, those features report as unavailable.
 
 ## 7. Development Guide
 
 ### 7.1 Environment setup and configuration
 
-Start with Git on macOS (Apple Silicon or Intel) or Ubuntu or Debian Linux (arm64 or amd64). Run the following commands in one terminal. If you already have this checkout, start with the installer in the repository root.
+Start with Git on macOS (Apple Silicon or Intel) or Ubuntu/Debian Linux (arm64 or amd64). Run these commands in one terminal (if you already have this checkout, start with the installer from the repository root):
 
 ```bash
 git clone --branch dev https://github.com/Liyourong/grace.git
@@ -303,9 +287,9 @@ cd grace
 bash scripts/install-prerequisites.sh
 ```
 
-The installer checks Docker, Minikube, `kubectl`, and `curl`. The container build supplies Rust and Node.js. Continue when the installer prints `Ready for the Grace Minikube setup.` If you just installed Docker Desktop on macOS, open it and finish its setup. On Linux, make sure your user can run `docker info`. To repeat the check, run `bash scripts/install-prerequisites.sh --check`.
+The installer checks Docker, Minikube, `kubectl`, and `curl`; the container build supplies Rust and Node.js. Continue once it prints `Ready for the Grace Minikube setup.` If you just installed Docker Desktop on macOS, open it and complete setup; on Linux, verify your user can run `docker info`. To recheck prerequisites later, run `bash scripts/install-prerequisites.sh --check`.
 
-Start Minikube and build the application image. Keep this terminal open for the remaining steps.
+Start Minikube and build the image, keeping this terminal open for the remaining steps:
 
 ```bash
 export GRACE_PROFILE=grace-local-guide
@@ -320,12 +304,12 @@ minikube -p "$GRACE_PROFILE" image build -t grace:local .
 k apply -f k8s/base/namespace.yaml
 ```
 
-For verification email and AI, save the team's credentials file as `~/Downloads/grace-services.txt`. Demo signup, uploads, grading, and saved progress work without this file.
+For verification email and AI, save the team's credentials file as `~/Downloads/grace-services.txt` (**Credentials sent to TA**). See [`.env.example`](.env.example) for the environment configuration template. Demo signup, uploads, grading, and saved progress work without this file.
 
 ### 7.2 Database initialization
 
 ```bash
-# On an empty volume, PostgreSQL creates the grace database and the grace user.
+# On an empty volume, PostgreSQL creates the grace database and user.
 # At startup, Grace applies any pending database migrations.
 k -n grace create secret generic grace-db --from-literal=password=grace_local_only --dry-run=client -o yaml | k apply -f -
 k -n grace create secret generic grace-sendgrid --from-literal=DEMO_EMAIL=learner@example.test --from-literal=DEMO_CODE=123456 --dry-run=client -o yaml | k apply -f -
@@ -335,17 +319,17 @@ k -n grace rollout status statefulset/db --timeout=5m
 
 ### 7.3 Storage configuration
 
-The database StatefulSet requests a 5 GiB persistent volume for accounts, answers, and practice positions. Check the persistent volume claim after the database is ready.
+The database StatefulSet requests a 5 GiB persistent volume for accounts, answers, and practice positions. Check the persistent volume claim after PostgreSQL is ready:
 
 ```bash
 k -n grace get pvc data-db-0
 ```
 
-Expect `STATUS` to show `Bound` and `CAPACITY` to show `5Gi`. A replacement database Pod uses the same volume. Deleting the Minikube profile removes the volume and its data.
+Expect `STATUS` to show `Bound` and `CAPACITY` to show `5Gi`. A replacement database Pod attaches the same volume; deleting the Minikube profile removes the volume and its data.
 
-### 7.4 Local development and testing, including instructions for verifying key features and workflows (automated testing is optional).
+### 7.4 Local Development and Verification
 
-**Enable email and AI (optional).** If you saved the team's credentials file, run this command before opening Grace.
+**Enable email and AI (optional).** If you saved the team's credentials file, run this command before opening Grace:
 
 ```bash
 bash scripts/configure-local-services.sh
@@ -354,9 +338,9 @@ bash scripts/configure-local-services.sh
 <details>
 <summary>Alternative setup with your own credentials</summary>
 
-If you already have a Grace Function, supply your own `grace-services.txt`. Use one `NAME=value` line for each setting: `SENDGRID_FROM_EMAIL`, `SENDGRID_API_KEY`, `GRACE_EXPLAIN_URL`, and `GRACE_EXPLAIN_TOKEN`. Run the configuration command above.
+If you already have a Grace Function, supply your own `grace-services.txt` with one `NAME=value` line each for `SENDGRID_FROM_EMAIL`, `SENDGRID_API_KEY`, `GRACE_EXPLAIN_URL`, and `GRACE_EXPLAIN_TOKEN`, then run the command above.
 
-To deploy a new Grace Function, install [doctl](https://docs.digitalocean.com/reference/doctl/how-to/install/). Use a verified SendGrid sender and a key with **Mail Send** permission. Have a DigitalOcean token with `function:admin` permission and an OpenAI key with quota for `gpt-4.1-mini` ready.
+To deploy a new Grace Function, install [doctl](https://docs.digitalocean.com/reference/doctl/how-to/install/). Have a verified SendGrid sender with a **Mail Send** key, a DigitalOcean token with `function:admin` permission, and an OpenAI key with quota for `gpt-4.1-mini` ready:
 
 ```bash
 doctl auth init
@@ -365,26 +349,26 @@ doctl serverless namespaces create --label grace-local-ai --region nyc1
 bash scripts/configure-local-services.sh --deploy-function
 ```
 
-The namespace command is for first use. On later runs, use `doctl serverless connect grace-local-ai` to select the same namespace. Each deployment creates a new Function access token and configures Minikube to use it. The Function holds the OpenAI key.
+The namespace command is for first use; on later runs use `doctl serverless connect grace-local-ai`. Each deployment creates a new Function access token and updates Minikube; the Function holds the OpenAI key.
 
 </details>
 
-**Open Grace.** Run the following command and keep the terminal open. The script prints the local URL after `/health/ready` succeeds.
+**Open Grace.** Run this command and keep the terminal open; it prints the local URL after `/health/ready` succeeds:
 
 ```bash
 bash scripts/open-local-grace.sh
 ```
 
-1. **Register.** Open the printed URL. For demo signup, use `learner@example.test` with code `123456`. To verify email delivery, use a new email address you control and enter the code from your inbox.
-2. **Grade an answer.** Open **French Basics**. For question 1, select **Bonjour**. When Grace shows **Correct**, select **Next**.
-3. **Resume practice.** Open the same URL in a private browser window. Sign in with the same username and password. Select **Continue**. Grace should open question 2 and show question 1 as correct.
-4. **Upload a paper.** Save a copy of `examples/french-basics.json` and change its `title` to `Upload check`. Select **Upload a paper**, choose the copy, and select **Upload**. Open **Upload check** under **My papers** and confirm that the first question appears.
-5. **Check AI (optional).** Select **Generate a paper** and generate one question. Open the paper and submit an answer. Select **Explain**. An explanation should appear under the graded answer.
+1. **Register.** Open the printed URL. Use `learner@example.test` with code `123456` for demo signup, or use an email address you control to verify SendGrid delivery.
+2. **Grade an answer.** Open **French Basics**, select **Bonjour** for question 1, confirm **Correct**, and select **Next**.
+3. **Resume practice.** Open the same URL in a private browser window, sign in with the same credentials, and select **Continue**. Question 2 should open with question 1 still marked correct.
+4. **Upload a paper.** Save a copy of `examples/french-basics.json` with `title` changed to `Upload check`, upload it under **Upload a paper**, and confirm it opens under **My papers**.
+5. **Check AI (optional).** Select **Generate a paper** for one question, open it, submit an answer, and select **Explain** to verify the explanation appears.
 
 <details>
 <summary>Optional: verify that progress survives a database Pod replacement</summary>
 
-Open **French Basics** and leave it on question 2. Press **Ctrl+C** in the terminal that runs Grace. Run these commands in that terminal:
+Leave **French Basics** on question 2, press **Ctrl+C** in the Grace terminal, and run:
 
 ```bash
 k -n grace delete pod db-0
@@ -392,14 +376,14 @@ k -n grace rollout status statefulset/db --timeout=5m
 bash scripts/open-local-grace.sh
 ```
 
-Open the printed URL in a fresh browser session. Sign in and open **French Basics**. Check that question 2 opens and question 1 still shows as correct.
+Open the printed URL in a fresh browser session, sign in, and open **French Basics**. Confirm question 2 opens and question 1 still shows as correct.
 
 </details>
 
 <details>
 <summary>Run a local code change</summary>
 
-After editing the application, press **Ctrl+C** in the Minikube terminal. From the repository root, rebuild the image and restart the application Pods.
+After editing the application, press **Ctrl+C** in the Minikube terminal, rebuild the image from the repository root, restart the Pods, and reopen Grace:
 
 ```bash
 minikube -p "$GRACE_PROFILE" image build -t grace:local .
@@ -407,34 +391,42 @@ k -n grace rollout restart deployment/app
 bash scripts/open-local-grace.sh
 ```
 
-Open the printed URL and repeat the workflow you changed.
-
 </details>
 
 <details>
 <summary>Check the running application from a terminal</summary>
 
-Keep the Minikube terminal open. Open a second terminal in the repository root. Run the commands below and paste the local Grace URL at the prompt. Expect HTTP 200 from the readiness check and HTTP 401 from the account check because the request has no session cookie.
+Keep the Minikube terminal open, open a second terminal in the repository root, and paste the local Grace URL at the prompt. Expect HTTP 200 from `/health/ready` and HTTP 401 from `/api/auth/me` (no session cookie), followed by public route checks via `tests/smoke.py`:
 
 ```sh
 printf 'Local Grace URL: '
 read -r BASE_URL
 curl -i "$BASE_URL/health/ready"
 curl -i "$BASE_URL/api/auth/me"
-```
-
-To check the public routes with Python 3, run this command in the same terminal.
-
-```sh
 python3 tests/smoke.py "$BASE_URL"
 ```
 
 </details>
 
 <details>
+<summary>Alternative: run locally with Docker Compose and full integration checks</summary>
+
+To run the multi-container application and PostgreSQL 17 locally with Docker Compose instead of Minikube, copy the environment template and start the stack:
+
+```sh
+cp .env.example .env
+COMPOSE_PROJECT_NAME=grace-ci docker compose up --build -d --wait
+COMPOSE_PROJECT_NAME=grace-ci python3 tests/smoke.py http://localhost:8090
+```
+
+Setting `COMPOSE_PROJECT_NAME=grace-ci` enables the full authenticated integration suite in [`tests/smoke.py`](tests/smoke.py) (paper validation, grading, folder isolation, and concurrent cross-device revision conflicts). Stop with `COMPOSE_PROJECT_NAME=grace-ci docker compose down` (add `-v` to reset the `pgdata` volume).
+
+</details>
+
+<details>
 <summary>Run the automated tests (optional)</summary>
 
-For the backend tests, install stable Rust with Cargo. For the frontend checks and AI Function tests, install Node.js 24 with npm. Run these commands from the repository root.
+Install stable Rust/Cargo for backend tests and Node.js 24/npm for frontend and AI Function tests, then run from the repository root:
 
 ```sh
 (cd backend && cargo test --locked)
@@ -446,17 +438,17 @@ node --test tests/generate-paper.cjs
 
 ## 8. Deployment Information
 
-The live application is at <https://146-190-191-107.sslip.io>.
+Live URL: <https://146-190-191-107.sslip.io>
 
-Open it in a signed-out browser. The Grace "Welcome back" sign-in page should load. Grace runs on DigitalOcean Kubernetes and is redeployed on each push to `dev`.
+Opening it in a signed-out browser loads the "Welcome back" sign-in page. Grace runs on DigitalOcean Kubernetes and redeploys on pushes to `dev`.
 
 ## 9. Video Demo
 
-Watch the 2-minute 27-second walkthrough of Grace running live on DigitalOcean Kubernetes:
+Watch the 2-minute 27-second walkthrough on DigitalOcean Kubernetes:
 
 - [Grace Demo Video (`grace-demo-final.mp4`, Google Drive)](https://drive.google.com/file/d/1Vkab8WXXtig-T6ZOQz9y0AAOQfbm25wX/view?usp=drivesdk)
 
-The walkthrough starts at the live URL (`https://146-190-191-107.sslip.io`), signs in as `grace_test`, submits an answer with immediate grading, requests an AI explanation through the DigitalOcean Function, and then shows the live DigitalOcean Kubernetes dashboard: cluster topology, PostgreSQL persistence across a pod restart, HPA autoscaling under CPU load (2 to 5 pods), request logs, and Prometheus metrics.
+The walkthrough opens `https://146-190-191-107.sslip.io`, signs in as `grace_test`, submits an answer for immediate grading, requests an AI explanation via DigitalOcean Functions, and demonstrates the DOKS operations dashboard: cluster topology, PostgreSQL PVC persistence across a Pod restart, HPA scaling (2 to 5 Pods), request logs, and Prometheus metrics.
 
 ## 10. AI Assistance & Verification (Summary)
 
@@ -464,86 +456,81 @@ The walkthrough starts at the live URL (`https://146-190-191-107.sslip.io`), sig
 
 We used AI in three areas:
 
-- **Architecture exploration.** AI reduced the effort needed to prototype several designs before we committed to one. Our comparison of Docker Swarm and Kubernetes is one example. [See §10.2](#102-architecture-exploration)
-- **Documentation.** As the code changed, AI helped us maintain local technical notes as a project wiki. The notes recorded what each merge added and how the new code worked. Other AI agents could use the same notes to answer follow-up questions or continue the work.
-- **Frontend development.** We decided early to include a React frontend. AI helped us draft its architecture and identify the data each screen needed. We used that analysis to define the API requests and responses. The team implemented the corresponding Rust endpoints, and AI helped generate the React code that called them.
+- **Architecture exploration.** AI reduced the effort needed to prototype alternatives before committing, such as comparing Docker Swarm and Kubernetes ([see §10.2](#102-architecture-exploration)).
+- **Documentation.** As the code evolved, AI helped maintain local technical notes recording what each merge added and how components worked, keeping teammates and agents aligned.
+- **Frontend development.** AI helped draft the React screen architecture and identify per-screen data contracts; the team defined the API schemas, implemented the Rust endpoints, and used AI to scaffold matching React calls, verifying the result with `npm run lint`, `npm run build`, `tests/smoke.py`, and manual browser checks.
 
-In long sessions, earlier decisions could fall outside the model's context window. Its summary could then drift from the team's original intent. We also found that AI tended to endorse a design we proposed, even when another option deserved consideration. Deployment exposed a further limit: a successful run on one machine could leave assumptions about another machine untested. [See §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)
+Across long sessions, earlier decisions could drop out of context and drift from team intent, and AI often endorsed our first proposed design rather than questioning it. Deployment exposed a further limit: a guide passing on one machine can leave assumptions about another host untested ([see §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)).
 
 ### 10.2 Architecture Exploration
 
 #### Initial Team Reasoning
 
-Our initial idea for Grace came from a practical limitation in existing language learning apps mentioned in previous sections. We want a cloud service where users practice their custom language exercises.
-
-We formed two technical hypotheses initially. First, we defined a JSON schema so users could write exercises externally. Second, as our MVP already ran on Docker Compose, we assumed Docker Swarm would be the orchestration choice since it reuses Compose configuration.
-
-We also proposed an open question to investigate:
-- Which is more practical on DigitalOcean once we add persistent PostgreSQL storage, auto-scaling, and scheduled backups, Docker Swarm or Kubernetes?
+Our initial idea addressed the custom-exercise gap described in §2. We formed two initial hypotheses: (1) a JSON schema would let learners author exercises externally, and (2) because our MVP already ran on Docker Compose, Docker Swarm would be the simplest orchestrator. This raised one open question: which orchestrator is more practical on DigitalOcean once persistent PostgreSQL storage, autoscaling, and scheduled backups are required?
 
 #### Exploration and Evaluation
 
-We checked these assumptions through team discussion, local MVP testing, and AI-assisted demos. Tests of our local Docker Compose + PostgreSQL setup confirmed that a mounted volume keeps user records across container restarts.
+We checked these hypotheses through team discussion, local MVP persistence tests (confirming a Compose volume preserved PostgreSQL records across restarts), and side-by-side AI-built Swarm and Kubernetes demos:
 
-For cloud-orchestration-platform decisions, we asked AI to build demos for both Docker Swarm and Kubernetes and compared how they perform:
+<p align="center">
+  <a href="assets/orchestration-decision-flow.png"><img src="assets/orchestration-decision-flow.png" alt="Orchestration decision flow" width="640"></a>
+</p>
 
-![Orchestration decision flow: Initial Idea (Docker Swarm) to AI Demos (Swarm vs. K8s) to Check (PVC, HPA & CronJob) to Decision (Kubernetes DOKS)](assets/orchestration-decision-flow.png)
-
-*Figure 3. Orchestration platform evaluation and decision flow*
+<p align="center"><em>Figure 10.1. Orchestration platform evaluation and decision flow.</em></p>
 
 | Dimension | AI Demo A: Docker Swarm | AI Demo B: Kubernetes (`minikube` / DOKS) |
 | :--- | :--- | :--- |
 | **Initial Setup** | Directly reuses `docker-compose.yml` | More YAML upfront (`Deployment`, `Service`, `PVC`) |
-| **PostgreSQL Storage** | Must pin DB to one node (`node.role == manager`) or a rescheduled container mounts an empty local disk | Reattaches volumes across pod restarts using `do-block-storage` CSI and `PersistentVolumeClaims` |
-| **Auto-Scaling** | No built-in auto-scaler; needs custom scripts calling `docker service scale` | Built-in CPU/memory scaling via `HorizontalPodAutoscaler` |
+| **PostgreSQL Storage** | Must pin DB to one node (`node.role == manager`) or a rescheduled container mounts an empty local disk | Reattaches volumes across restarts via `do-block-storage` CSI and `PersistentVolumeClaims` |
+| **Auto-Scaling** | No built-in autoscaler; needs custom scripts calling `docker service scale` | Built-in CPU/memory scaling via `HorizontalPodAutoscaler` |
 | **Backups** | Host crontab tied to one machine | Cluster `CronJob` and `Secret` running `pg_dump` |
 
-Although AI highlighted Swarm's quick setup, comparing both demos showed that Swarm creates maintenance issues for volume failover and scaling. We dropped the Swarm idea and chose Kubernetes (`minikube` locally, then DigitalOcean Kubernetes) because the extra YAML setup upfront saves us from writing custom workarounds for autoscaling, volume failover, and scheduled backups.
+Although AI highlighted Swarm's fast initial setup, comparing both demos showed Swarm introduced maintenance workarounds for volume failover, scaling, and backups. We rejected Swarm and chose Kubernetes (`minikube` locally, DOKS in production).
 
 ### 10.3 A limitation of the AI-assisted deployment guide
 
-When we first tried the AI-assisted deployment guide, we could not open Grace in the browser. A successful Kubernetes rollout alone did not tell us whether a learner could reach the application. We revised the guide with Codex. The startup script now selects a free local port, configures Grace to accept requests from that address, and checks `/health/ready` through the port-forward before it prints the URL.
+When we first ran the AI-assisted local deployment guide, Pods rolled out cleanly yet Grace would not open in a browser—proving rollout readiness alone does not guarantee local reachability. Revising the guide with Codex, we updated `scripts/open-local-grace.sh` to select a free port, configure allowed origins for that address, and verify `/health/ready` through the port-forward before printing the URL.
 
-We asked AI agents to repeat the setup from a clean checkout. On the test Mac, ports 8090 through 8092 were occupied. The script selected port 8093. A browser test submitted an answer and opened a fresh session. The learner returned to question 2 with question 1 still marked correct. A separate Ubuntu container test stopped at `docker info` because the Docker daemon was unavailable. That run exposed a gap in the Linux instructions and left first-time deployment on a native Linux host unverified. [Deployment test record](ai-session.md)
+Clean-checkout agent tests verified the fix on macOS: with ports 8090–8092 occupied, the script selected port 8093, and a fresh browser session confirmed question 2 reopened with question 1 still marked correct. A separate Ubuntu container test stopped at `docker info` because no Docker daemon was running, exposing a gap in the Linux instructions and leaving first-time native Linux setup unverified ([deployment test record](ai-session.md)).
 
 ## 11. Individual Contributions
 
 ### 11.1 Minwen Chen — Authentication and Access Control
 
-Minwen implemented separate registration and password-based login workflows, including input validation, Argon2id password hashing, and database-backed sessions. Minwen integrated SendGrid email verification, requiring a six-digit code before account creation. The work included resend restrictions, the frontend verification workflow, secret-based configuration, and updates to the integration test setup. These contributions established the authentication layer for private paper management and practice operations.
+Minwen implemented registration and password login with input validation, Argon2id hashing, and database-backed sessions, plus SendGrid six-digit email verification, resend throttling, frontend verification UI, secret configuration, and test setup updates.
 
 Representative work: [PR #20](https://github.com/Liyourong/grace/pull/20), [PR #32](https://github.com/Liyourong/grace/pull/32).
 
 ### 11.2 Xinyu Liu — Grading, Practice Progress, and AI Explanations
 
-Xinyu implemented Unicode-based answer normalization and deterministic grading for multiple-choice, translation, and sentence questions, preserving original submissions for review. Xinyu fixed incorrect feedback rendering for unanswered questions and integrated AI explanations for saved answers through DigitalOcean Functions, including error handling, retry controls, and outdated response prevention. For cross-device practice, Xinyu introduced revision-based optimistic concurrency control and regression tests using separate sessions to prevent stale writes. Xinyu also improved AI reliability by increasing the Explain timeout from 12 to 30 seconds and adding diagnostic logging. Verification included Rust unit tests, HTTP integration tests, Docker builds, and manual checks of explanation behavior. Xinyu also drafted the project plan and refined proposal documentation.
+Xinyu implemented Unicode normalization and deterministic grading for all three question types while preserving original submissions, fixed unanswered feedback rendering, and integrated DigitalOcean Functions AI explanations with error handling, retries, stale-response cancellation, 30s timeout tuning, and diagnostic logging. Xinyu also built revision-based optimistic concurrency control with multi-session regression tests, drafted the project plan, and refined proposal docs.
 
 Representative work: [PR #9](https://github.com/Liyourong/grace/pull/9), [PR #11](https://github.com/Liyourong/grace/pull/11), [PR #22](https://github.com/Liyourong/grace/pull/22), [PR #24](https://github.com/Liyourong/grace/pull/24), [PR #25](https://github.com/Liyourong/grace/pull/25), [PR #33](https://github.com/Liyourong/grace/pull/33), [PR #35](https://github.com/Liyourong/grace/pull/35), [PR #40](https://github.com/Liyourong/grace/pull/40).
 
 ### 11.3 Yiyun Mao — Paper Management, Validation, and Backups
 
-Yiyun implemented server-side validation for uploaded JSON papers, checking question types, required fields, identifiers, and answer definitions before storage. The implementation preserves original question identifiers and provides grading keys internally to the practice module. Yiyun integrated shared normalization into the validator to reject accepted answers that become empty after normalization and added unit and HTTP tests. Yiyun also implemented the daily PostgreSQL backup CronJob and backup and retention scripts, and documented the restore procedure. For the project presentation, Yiyun prepared the remaining presentation sections, including the live demonstration.
+Yiyun implemented server-side JSON paper validation (types, fields, IDs, normalized non-empty accepted answers) preserving original question IDs and hiding internal grading keys, backed by unit and HTTP tests. Yiyun also built the daily PostgreSQL backup CronJob, Spaces upload/retention scripts, and restore runbook, and prepared the live demonstration and remaining presentation sections.
 
 Representative work: [PR #21](https://github.com/Liyourong/grace/pull/21), [PR #23](https://github.com/Liyourong/grace/pull/23), [Backup implementation](https://github.com/Liyourong/grace/commit/4bf627788cad57efc3eacb0de5a67784fb3eaa90).
 
 ### 11.4 Liyourong Wang — Architecture, Deployment, and Observability
 
-Liyourong led the system architecture and integration, coordinating shared module interfaces and Kubernetes deployment on DigitalOcean. Liyourong developed the CI/CD pipeline for application image verification, automated deployment, and rollback checks, and led the integration of cluster monitoring and the operations dashboard. This work supported demonstrations of request distribution, resource utilization, and automatic scaling. Liyourong also contributed to AI quiz generation and prepared the introductory section of the project presentation.
+Liyourong led system architecture, shared module interfaces, and DOKS deployment; built the GitHub Actions CI/CD pipeline (image verification, deployment, rollback checks); and led Prometheus monitoring and the SSE operations dashboard for load, readiness, and HPA demonstrations. Liyourong also contributed to AI quiz generation and the presentation introduction.
 
 Representative work: [PR #8](https://github.com/Liyourong/grace/pull/8), [PR #27](https://github.com/Liyourong/grace/pull/27), [PR #36](https://github.com/Liyourong/grace/pull/36), [PR #39](https://github.com/Liyourong/grace/pull/39).
 
 ### 11.5 Shared Contributions
 
-The team collaborated on learner interface improvements, monitoring, deployment integration, and documentation. Liyourong and Xinyu jointly contributed to AI quiz generation. Representative shared work is documented in [PR #37](https://github.com/Liyourong/grace/pull/37), [PR #38](https://github.com/Liyourong/grace/pull/38), and [PR #39](https://github.com/Liyourong/grace/pull/39).
+All members collaborated on UI polish, monitoring, deployment integration, and documentation; Liyourong and Xinyu jointly built AI quiz generation ([PR #37](https://github.com/Liyourong/grace/pull/37), [PR #38](https://github.com/Liyourong/grace/pull/38), [PR #39](https://github.com/Liyourong/grace/pull/39)).
 
 ## 12. Lessons Learned and Concluding Remarks
 
 ### 12.1 Measure the time a learner waits for a grade
 
-CPU readings explained why the autoscaler added Pods. Timing answer submissions showed what learners gained. At the lower test load, the extra Pods served requests, but learners saw little change in answer time. In the next test, we would set a target for answer time first. We would then increase the load and compare how long each configuration could meet that target.
+CPU metrics explained why HPA scaled out, whereas end-to-end answer latency showed what learners actually experienced: at our lower test rate, extra Pods absorbed traffic with minimal change in answer time. Next time, we would define a latency target first and step up load until each configuration misses it.
 
 ### 12.2 Test two devices writing at the same time
 
-We chose a shared database so a learner could open the same paper on a laptop and a phone. Both devices could still hold an old copy of the same practice position. We therefore required each update to include the revision that the device had read. In the integration test, two sessions tried to update the same revision at the same time. Grace accepted one request and rejected the other. The test also checked that a late answer could not overwrite the saved grade. For our next project, we would agree on this conflict rule when we define the save operation. We would test it with two active sessions from the first release. [Cross-device test](tests/smoke.py)
+Sharing PostgreSQL enabled cross-device continuity, but stale clients could still overwrite newer progress. Requiring `expected_revision` on every write and testing concurrent sessions in [`tests/smoke.py`](tests/smoke.py) verified that one write wins and stale updates return HTTP 409 without clobbering saved grades. In future projects, we would specify conflict rules and multi-session tests from the first release.
 
-Grace brings a learner's paper, feedback, and practice position into one service. A student can submit an answer before leaving class and continue on a phone later. The grade and saved position remain available even when the next request reaches a different application Pod.
+Grace unifies custom exercises, immediate grading, and resilient cross-device progress in one cloud-native service—letting learners submit an answer before leaving class and resume seamlessly on a phone, regardless of which Pod handles the request.

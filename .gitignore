@@ -3,6 +3,7 @@ backend/target/
 # Secrets: compose reads .env automatically; the SendGrid key file must never be committed.
 .env
 .env.*
+!.env.example
 sendgrid-api-key*
 grace-services.txt
 __pycache__/
