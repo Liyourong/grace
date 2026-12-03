@@ -6,7 +6,7 @@ Grace was built by a four-member team for ECE1779: Introduction to Cloud Computi
 
 | Full Name | Student Number | Email | Primary Role |
 | --- | --- | --- | --- |
-| Liyourong Wang | 1007867541 | liyourong.wang@mail.utoronto.ca | System Architect and Cloud Infra |
+| Liyourong Wang | 1007867541 | liyourong.wang@mail.utoronto.ca | System Architecture and Cloud Infrastructure |
 | Yiyun Mao | 1007302401 | yiyun.mao@mail.utoronto.ca | Paper Management, Validation, and Database Backups |
 | Minwen Chen | 1008029045 | minwen.chen@mail.utoronto.ca | Authentication and Access Control |
 | Xinyu Liu | 1012848536 | xinyul.liu@mail.utoronto.ca | Grading, Progress Tracking, and AI Integration |
@@ -15,7 +15,7 @@ Grace was built by a four-member team for ECE1779: Introduction to Cloud Computi
 
 Many language-learning platforms follow fixed curricula that do not match a learner's own exam prep or assignment mistakes. Learners who write their own exercises end up switching between separate question sheets, answer keys, and notes. Tracking past mistakes gets tedious, especially during short study sessions or when switching devices.
 
-Take a student reviewing French relative pronouns for fifteen minutes on a laptop before leaving home, then picking up on a phone later. With Grace, the student uploads a custom JSON quiz, gets immediate grading, and resumes at the exact saved question on the phone. AI-generated exercises and on-demand explanations are available when extra practice or clarification helps. Keeping exercises, answers, and progress in one stateful service cuts out manual bookkeeping so learners can focus on their mistakes.
+Take a student reviewing French relative pronouns for fifteen minutes on a laptop before leaving home, then picking up on a phone later. With Grace, the student uploads a custom JSON quiz, gets immediate grading, and resumes at the exact saved question on the phone. AI-generated exercises and on-demand explanations are available when extra practice or clarification helps. We chose Grace to reduce this bookkeeping while exploring how cloud computing can support personalized practice across devices.
 
 ## 3. Objectives
 
@@ -112,25 +112,25 @@ A cluster outage takes Prometheus and the dashboard offline, and in-cluster Aler
 
 #### 4.8.1 Design Choice: Run AI in a function and grade answers in Rust
 
-Rust grades answers deterministically, while a DigitalOcean Function calls OpenAI for paper generation and optional explanations. Generated papers go through the same validator before storage. In a function test, returning one question instead of two was rejected.
+Rust grades answers deterministically. A DigitalOcean Function holds the OpenAI API key and handles generation and optional explanations; Rust uses a separate invocation token. Generated papers pass the upload validator before storage. A mocked Function test rejected a response with one question instead of two.
 
 #### 4.8.2 Design Trade-off: On-demand AI adds an external dependency
 
-Because external AI calls can time out, Grace releases the PostgreSQL connection before calling the Function so slow responses do not hold up practice traffic.
+Grace releases the database connection before requesting Explain. Its 30-second backend timeout exceeds the Function's 24-second OpenAI timeout; upstream processing is not guaranteed to stop when a caller times out.
 
 ## 5. Features
 
 | Feature | How it meets the objective in [§3](#3-objectives) | Course requirements demonstrated |
 | --- | --- | --- |
 | [5.1 Cross-device progress](#51-cross-device-progress-and-study-time) | **1. Persistent learning progress.** Learners resume at their saved question across devices. | PostgreSQL and persistent storage |
-| [5.2 Live operations & autoscaling](#52-live-operations-and-autoscaling) | **2. Cloud deployment and scalability.** Operators see new application Pods serve traffic under load. | Kubernetes orchestration, Monitoring and observability, Real-time (SSE), Auto-scaling and HA |
+| [5.2 Live operations & autoscaling](#52-live-operations-and-autoscaling) | **2. Cloud deployment and scalability.** Operators see new application Pods serve traffic under load. | Kubernetes orchestration, Monitoring and observability, Real-time (SSE), Autoscaling and application-tier availability |
 | [5.3 Release & recovery](#53-release-reliability-and-data-recovery) | **3. Operational reliability.** Releases are verified before and after rollout, and learner records are backed up daily. | PostgreSQL and persistent storage, CI/CD pipeline, Backup and recovery |
 | [5.4 Private paper library](#54-private-paper-library-and-personalized-practice) | **4. Personalized practice.** Learners build a private library from uploaded or AI-generated papers. | Serverless integration, Security enhancements, External services |
 | [5.5 Grading & explanations](#55-grading-feedback-and-ai-explanations) | **5. Immediate feedback.** Learners get deterministic grades on submission and optional AI explanations. | Serverless integration, External services |
 
 ### 5.1 Cross-Device Progress and Study Time
 
-In Figure 5.1, the learner selects **Continue** on a phone while the same paper is open on a laptop. Both devices show question 2 at revision 7. The phone saves question 3 first, advancing the revision to 8. When the laptop tries to save question 1 with revision 7, Grace rejects the stale update, keeps question 3, and prompts the laptop to reload it.
+In Figure 5.1, the learner selects **Continue** on a phone while the same paper is open on a laptop. Both devices show question 2 at revision 7. The phone saves question 3 first, advancing the revision to 8. When the laptop tries to save question 1 with revision 7, Grace rejects the stale update, keeps question 3, and automatically reloads the latest position on the laptop.
 
 <p align="center">
   <a href="assets/cross-device-progress.svg"><img src="assets/cross-device-progress.svg" alt="Cross-device revision conflict" width="640"></a>
@@ -154,7 +154,7 @@ The [operations dashboard](dashboard/README.md) streams live cluster topology an
 
 ### 5.3 Release Reliability and Data Recovery
 
-Figure 5.3 shows both GitHub Actions jobs passing for a `dev` release: `verify` tests the built image, and `deploy` confirms the commit is still current, updates DOKS, and checks the live frontend files learners receive. In the [DOKS video](#9-video-demo), a replacement PostgreSQL Pod reattached the existing volume and the learner reopened the saved answer after the restart.
+Figure 5.3 shows both GitHub Actions jobs passing for a `dev` release: `verify` tests the built image, and `deploy` confirms the commit is still current, updates DOKS, and checks the live frontend files learners receive. In the [DOKS video](#9-video-demo), a replacement PostgreSQL Pod reattached the existing volume and the learner reopened the saved answer after the restart. This verifies volume persistence, not restoration from a backup archive.
 
 Daily at 05:00 Toronto time, the [PostgreSQL backup CronJob](k8s/doks/backup.yaml) uploads a compressed archive to DigitalOcean Spaces and verifies the upload before deleting archives older than seven days. The [backup and restore runbook](k8s/doks/README.md) shows how to restore an archive into an empty database and check a learner's paper, answer, and practice position there.
 
@@ -178,9 +178,9 @@ Paper ownership always comes from the signed-in session. In tests, an uploaded f
 
 ### 5.5 Grading, Feedback, and AI Explanations
 
-Grace grades multiple-choice selections directly and matches normalized text against accepted answers while keeping answer keys hidden until submission. Learners then review their original answer, grade, reference answer, and feedback. Figure 5.5 shows an updated score after a correction while keeping the answered count at one.
+Grace grades option IDs and compares normalized text with accepted answers, withholding answer keys until submission. Normalization can treat accent differences as equivalent, while valid alternatives outside the key may be rejected. Learners review their original answer, grade, reference answer, and feedback. Figure 5.5 shows a correction without increasing the answered count.
 
-Selecting **Explain** sends the saved answer, grade, and reference answer to the AI Function after access checks. Switching questions discards any in-flight explanation for the previous question, and timeouts let the learner retry or continue with the saved grade.
+After access checks, **Explain** sends the question, saved answer, grade, and reference answer to the Function. The frontend ignores stale responses after edits or navigation; failures permit retries without changing the saved grade.
 
 <p align="center">
   <a href="assets/feature-grading.png"><img src="assets/feature-grading.png" alt="Graded answer feedback" width="640"></a>
@@ -235,7 +235,7 @@ New accounts start with six starter papers. Usernames are case-insensitive (`Ali
 
 ### 6.3 Generate a paper with AI
 
-Choose **Generate a paper**, describe the topic and level (such as `"A2 French questions about travel"`), pick 1 to 10 questions, and optionally select question types (leave all unchecked to let AI choose). Click **Generate with AI**, wait up to a minute, then open the result via **Open paper** or **My papers**. If generation is unavailable or busy, try again later or contact DevOps.
+Choose **Generate a paper**, describe the topic and level (such as `"A2 French questions about travel"`), pick 1 to 10 questions, and optionally select question types (leave all unchecked to let AI choose). Click **Generate with AI**, wait up to a minute, then open the result via **Open paper** or **My papers**. If generation is busy, retry later. If saving is uncertain, check **My papers** before retrying to avoid duplicates.
 
 <p align="center">
   <a href="assets/07-generate.png"><img src="assets/07-generate.png" alt="AI generator" width="640"></a>
@@ -253,7 +253,7 @@ Click an option for multiple choice. For translation and sentence questions, typ
 
 <p align="center"><em>Figure 6.6. Feedback on a submitted answer.</em></p>
 
-You can edit and resubmit answers (Grace warns about unsubmitted edits). Move with **Previous**, **Next**, or question numbers, and click **Finish** for a summary you can review afterwards.
+Edit and resubmit answers as needed. Move with **Previous**, **Next**, or question numbers. **Finish** summarizes submitted answers; unsubmitted drafts are not saved across devices or page reloads.
 
 ### 6.5 Request an explanation
 
@@ -269,7 +269,7 @@ Sign in with the same credentials on another device. Overview shows **Continue p
 
 <p align="center"><em>Figure 6.7. Saved progress in a second browser.</em></p>
 
-Grace saves your position as you move between questions. If another device changed progress in the meantime, Grace asks you to reload the latest position and try again.
+Grace saves your position as you navigate. If another device changes progress, Grace reloads the latest state and asks you to review it before retrying.
 
 ### 6.7 Features that require DevOps access
 
@@ -279,7 +279,7 @@ Only operator accounts see the **DevOps** sidebar link (`/devops/`) for cluster 
 
 ### 7.1 Environment setup and configuration
 
-Start with Git on macOS (Apple Silicon or Intel) or Ubuntu/Debian Linux (arm64 or amd64). Run these commands in one terminal (if you already have this checkout, start with the installer from the repository root):
+Start with Git on macOS (Apple Silicon or Intel) or Ubuntu/Debian Linux (arm64 or amd64), and Python 3 for verification commands. Run from a fresh checkout or start with the installer in an existing repository:
 
 ```bash
 git clone --branch dev https://github.com/Liyourong/grace.git
@@ -411,10 +411,10 @@ python3 tests/smoke.py "$BASE_URL"
 <details>
 <summary>Alternative: run locally with Docker Compose and full integration checks</summary>
 
-To run the multi-container application and PostgreSQL 17 locally with Docker Compose instead of Minikube, copy the environment template and start the stack:
+For an isolated Compose test project, use a clean checkout and ensure port 8090 is free. Keep any existing `.env`; use the template defaults for this test:
 
 ```sh
-cp .env.example .env
+test -f .env || cp .env.example .env
 COMPOSE_PROJECT_NAME=grace-ci docker compose up --build -d --wait
 COMPOSE_PROJECT_NAME=grace-ci python3 tests/smoke.py http://localhost:8090
 ```
@@ -454,11 +454,11 @@ The walkthrough opens `https://146-190-191-107.sslip.io`, signs in as `grace_tes
 
 ### 10.1 Overview
 
-We used AI in three areas:
+We used AI in architecture, implementation, and documentation:
 
 - **Architecture exploration.** AI reduced the time needed to prototype alternatives before we committed, such as comparing Docker Swarm and Kubernetes ([see §10.2](#102-architecture-exploration)).
 - **Documentation.** As the code changed, AI helped maintain local technical notes recording what each merge added so teammates and other agents could follow how new code worked.
-- **Frontend development.** AI helped draft the React screen layout and data contracts. The team defined the API schemas, built the Rust endpoints, and used AI to scaffold matching React calls, then checked the result with `npm run lint`, `npm run build`, `tests/smoke.py`, and manual browser tests.
+- **Implementation and debugging.** AI helped scaffold React calls for team-defined Rust APIs and identify an Explain timeout mismatch. Frontend checks, integration tests, and manual browser tests supported verification; [PR #40](https://github.com/Liyourong/grace/pull/40) records the timeout fix and its checks ([AI interaction](ai-session.md#session-2-explain-timeout-and-error-handling)).
 
 In long sessions, earlier decisions could drop out of context and cause drift. AI also tended to agree with our first design even when another option deserved a closer look. Deployment testing showed another limit: a guide that works on one machine can leave host assumptions untested ([see §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)).
 
@@ -495,42 +495,42 @@ Clean-checkout agent tests verified the fix on macOS: with ports 8090 to 8092 oc
 
 ## 11. Individual Contributions
 
-### 11.1 Minwen Chen: Authentication and Access Control
+### 11.1 Liyourong Wang: Architecture, Deployment, and Observability
 
-Minwen implemented registration and password login with input validation, Argon2id hashing, and database-backed sessions, plus SendGrid six-digit email verification, resend throttling, frontend verification UI, secret configuration, and test setup updates.
+Liyourong led architecture, shared module interfaces, and DOKS deployment, including the CI/CD pipeline, release verification, rollback checks, monitoring dashboard, and HPA demonstrations. Liyourong contributed to AI quiz generation, prepared the presentation introduction, and integrated the final report's architecture, technical sections, and deployment verification.
 
-Representative work: [PR #20](https://github.com/Liyourong/grace/pull/20), [PR #32](https://github.com/Liyourong/grace/pull/32).
+Representative work: [PR #8](https://github.com/Liyourong/grace/pull/8), [PR #27](https://github.com/Liyourong/grace/pull/27), [PR #36](https://github.com/Liyourong/grace/pull/36), [PR #39](https://github.com/Liyourong/grace/pull/39), [PR #48](https://github.com/Liyourong/grace/pull/48), [PR #50](https://github.com/Liyourong/grace/pull/50), [PR #51](https://github.com/Liyourong/grace/pull/51).
 
-### 11.2 Xinyu Liu: Grading, Practice Progress, and AI Explanations
+### 11.2 Yiyun Mao: Paper Management, Validation, and Backups
 
-Xinyu implemented Unicode normalization and deterministic grading for all three question types while preserving original submissions, fixed unanswered feedback rendering, and integrated DigitalOcean Functions AI explanations with error handling, retries, stale-response cancellation, 30s timeout tuning, and diagnostic logging. Xinyu also built revision-based optimistic concurrency control with multi-session regression tests, drafted the project plan, and refined proposal docs.
+Yiyun implemented JSON validation, preserved question identifiers, and integrated normalized accepted-answer validation, backed by unit and HTTP tests. Yiyun developed the PostgreSQL backup CronJob, Spaces retention scripts, and recovery runbook, prepared the remaining presentation sections and live demonstration, added the final video walkthrough, and improved the development guide and generation error handling. Yiyun also reviewed and revised the final report in PR #52.
 
-Representative work: [PR #9](https://github.com/Liyourong/grace/pull/9), [PR #11](https://github.com/Liyourong/grace/pull/11), [PR #22](https://github.com/Liyourong/grace/pull/22), [PR #24](https://github.com/Liyourong/grace/pull/24), [PR #25](https://github.com/Liyourong/grace/pull/25), [PR #33](https://github.com/Liyourong/grace/pull/33), [PR #35](https://github.com/Liyourong/grace/pull/35), [PR #40](https://github.com/Liyourong/grace/pull/40).
+Representative work: [PR #21](https://github.com/Liyourong/grace/pull/21), [PR #23](https://github.com/Liyourong/grace/pull/23), [Backup implementation](https://github.com/Liyourong/grace/commit/4bf627788cad57efc3eacb0de5a67784fb3eaa90), [PR #47](https://github.com/Liyourong/grace/pull/47), [PR #49](https://github.com/Liyourong/grace/pull/49), [PR #52](https://github.com/Liyourong/grace/pull/52).
 
-### 11.3 Yiyun Mao: Paper Management, Validation, and Backups
+### 11.3 Minwen Chen: Authentication and Access Control
 
-Yiyun implemented server-side JSON paper validation (types, fields, IDs, normalized non-empty accepted answers) preserving original question IDs and hiding internal grading keys, backed by unit and HTTP tests. Yiyun also built the daily PostgreSQL backup CronJob, Spaces upload/retention scripts, and restore runbook, and prepared the live demonstration and remaining presentation sections.
+Minwen implemented registration and password authentication with input validation, Argon2id hashing, and database-backed sessions. Minwen integrated SendGrid verification, resend restrictions, frontend verification, secret configuration, and integration-test setup. Minwen established the final report structure and documented user workflows, development setup, and deployment information.
 
-Representative work: [PR #21](https://github.com/Liyourong/grace/pull/21), [PR #23](https://github.com/Liyourong/grace/pull/23), [Backup implementation](https://github.com/Liyourong/grace/commit/4bf627788cad57efc3eacb0de5a67784fb3eaa90).
+Representative work: [PR #20](https://github.com/Liyourong/grace/pull/20), [PR #32](https://github.com/Liyourong/grace/pull/32), [PR #45](https://github.com/Liyourong/grace/pull/45).
 
-### 11.4 Liyourong Wang: Architecture, Deployment, and Observability
+### 11.4 Xinyu Liu: Grading, Practice Progress, and AI Integration
 
-Liyourong led system architecture, shared module interfaces, and DOKS deployment; built the GitHub Actions CI/CD pipeline (image verification, deployment, rollback checks); and led Prometheus monitoring and the SSE operations dashboard for load, readiness, and HPA demonstrations. Liyourong also contributed to AI quiz generation and the presentation introduction.
+Xinyu implemented Unicode normalization, deterministic grading for all three question types, feedback handling, and revision-based optimistic concurrency control for cross-device practice. Xinyu integrated AI explanations through DigitalOcean Functions with retry controls and stale-response suppression, increased the Explain timeout from 12 to 30 seconds, and added diagnostic logging. Verification included Rust unit tests, HTTP integration and two-session regression tests, and manual checks. Xinyu drafted the project plan, refined the proposal, and prepared the report's motivation, objectives, team information, and contribution sections.
 
-Representative work: [PR #8](https://github.com/Liyourong/grace/pull/8), [PR #27](https://github.com/Liyourong/grace/pull/27), [PR #36](https://github.com/Liyourong/grace/pull/36), [PR #39](https://github.com/Liyourong/grace/pull/39).
+Representative work: [PR #9](https://github.com/Liyourong/grace/pull/9), [PR #11](https://github.com/Liyourong/grace/pull/11), [PR #22](https://github.com/Liyourong/grace/pull/22), [PR #24](https://github.com/Liyourong/grace/pull/24), [PR #25](https://github.com/Liyourong/grace/pull/25), [PR #33](https://github.com/Liyourong/grace/pull/33), [PR #35](https://github.com/Liyourong/grace/pull/35), [PR #40](https://github.com/Liyourong/grace/pull/40), [PR #46](https://github.com/Liyourong/grace/pull/46).
 
 ### 11.5 Shared Contributions
 
-All members collaborated on UI polish, monitoring, deployment integration, and documentation; Liyourong and Xinyu jointly built AI quiz generation ([PR #37](https://github.com/Liyourong/grace/pull/37), [PR #38](https://github.com/Liyourong/grace/pull/38), [PR #39](https://github.com/Liyourong/grace/pull/39)).
+The team collaborated on frontend improvements, monitoring, deployment integration, and documentation. Liyourong and Xinyu jointly contributed to AI quiz generation ([PR #37](https://github.com/Liyourong/grace/pull/37), [PR #38](https://github.com/Liyourong/grace/pull/38), [PR #39](https://github.com/Liyourong/grace/pull/39)).
 
 ## 12. Lessons Learned and Concluding Remarks
 
-### 12.1 Measure the time a learner waits for a grade
+### 12.1 Evaluate scaling through learner-facing performance
 
-CPU metrics explained why HPA scaled out, while answer latency showed what learners actually experienced. At our lower test rate, extra Pods absorbed traffic with little change in answer time. Next time, we would set a latency target first and step up load until each configuration misses it.
+In our Minikube comparison at 120 scheduled workflows/s, two fixed Pods completed 83.75 workflows/s versus 79.89 with HPA. Although HPA reached five available Pods, final-minute answer p95 rose from 68.05 to 72.37 ms; sampled peak database connections rose from 19 to 38. Scaling worked without improving throughput in this run. The experiment neither identifies the bottleneck nor establishes production capacity. Next time, we would set latency targets, vary test order, and measure database pressure alongside CPU. [Results and limitations](dashboard/evidence/practice-pressure.md)
 
 ### 12.2 Test two devices writing at the same time
 
-Sharing PostgreSQL enabled cross-device continuity, but stale clients could still overwrite newer progress. Requiring `expected_revision` on every write and testing concurrent sessions in [`tests/smoke.py`](tests/smoke.py) verified that one write wins and stale updates return HTTP 409 without overwriting saved grades. Next time, we would define conflict rules and multi-session tests from the first release.
+Sharing PostgreSQL enabled cross-device continuity, but stale clients could still overwrite newer progress. Requiring `expected_revision` on answer and position updates and testing concurrent sessions in [`tests/smoke.py`](tests/smoke.py) verified that one write wins and stale updates return HTTP 409 without overwriting saved grades. Next time, we would define conflict rules and multi-session tests from the first release.
 
 Grace brings a learner's papers, grades, and practice position into one service. A student can submit an answer before leaving class and continue on a phone later, with the saved grade and position intact even when a different application Pod serves the next request.
