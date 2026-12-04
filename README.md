@@ -443,7 +443,7 @@ We used AI in architecture, implementation, and documentation:
 
 - **Architecture exploration.** AI reduced the time needed to prototype alternatives before we committed, such as comparing Docker Swarm and Kubernetes ([see §10.2](#102-architecture-exploration)).
 - **Documentation.** As the code changed, AI helped maintain local technical notes recording what each merge added so teammates and other agents could follow how new code worked.
-- **Implementation and debugging.** AI helped scaffold React calls for team-defined Rust APIs and identify an Explain timeout mismatch. Frontend checks, integration tests, and manual browser tests supported verification; [PR #40](https://github.com/Liyourong/grace/pull/40) records the timeout fix and its checks ([AI interaction](ai-session.md#session-2-explain-timeout-and-error-handling)).
+- **Implementation and debugging.** AI helped scaffold React calls for team-defined Rust APIs and identify an Explain timeout mismatch. Frontend checks, integration tests, and manual browser tests supported verification; [PR #40](https://github.com/Liyourong/grace/pull/40) records the timeout fix and its checks ([AI interaction](ai-session.md#211-session-explain-timeout-and-error-handling)).
 
 In long sessions, earlier decisions could drop out of context and cause drift. AI also tended to agree with our first design even when another option deserved a closer look. Deployment testing showed another limit: a guide that works on one machine can leave host assumptions untested ([see §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)).
 
@@ -476,7 +476,7 @@ Although AI pointed out Swarm's fast initial setup, comparing both demos showed 
 
 When we first tried the AI-assisted local deployment guide, Pods rolled out cleanly yet Grace would not open in a browser. Rollout readiness alone did not prove local reachability. Revising the guide with Codex, we updated `scripts/open-local-grace.sh` to pick a free port, configure allowed origins for that address, and verify `/health/ready` through the port-forward before printing the URL.
 
-Clean-checkout agent tests verified the fix on macOS: with ports 8090 to 8092 occupied, the script picked port 8093, and a fresh browser session confirmed question 2 reopened with question 1 still marked correct. A separate Ubuntu container test stopped at `docker info` because no Docker daemon was running, exposing a gap in the Linux instructions and leaving first-time native Linux setup unverified ([deployment test record](ai-session.md)).
+Clean-checkout agent tests verified the fix on macOS: with ports 8090 to 8092 occupied, the script picked port 8093, and a fresh browser session confirmed question 2 reopened with question 1 still marked correct. A separate Ubuntu container test stopped at `docker info` because no Docker daemon was running, exposing a gap in the Linux instructions and leaving first-time native Linux setup unverified ([deployment test record](ai-session.md#221-session-reproducing-the-local-deployment)).
 
 ## 11. Individual Contributions
 
