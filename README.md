@@ -2,7 +2,7 @@
 
 ## 1. Team Information
 
-Grace was built by a four-member team for ECE1779: Introduction to Cloud Computing, Fall 2026, at the University of Toronto.
+We built Grace as a four-member team for ECE1779: Introduction to Cloud Computing, Fall 2026, at the University of Toronto.
 
 | Full Name | Student Number | Email | Primary Role |
 | --- | --- | --- | --- |
@@ -297,7 +297,7 @@ minikube -p "$GRACE_PROFILE" image build -t grace:local .
 k apply -f k8s/base/namespace.yaml
 ```
 
-For verification email and AI, save the team's credentials file as `~/Downloads/grace-services.txt` (**Credentials sent to TA**). See [`.env.example`](.env.example) for the environment configuration template. Demo signup, uploads, grading, and saved progress work without this file.
+For verification email and AI, save our credentials file as `~/Downloads/grace-services.txt` (**Credentials sent to TA**). See [`.env.example`](.env.example) for the environment configuration template. Demo signup, uploads, grading, and saved progress work without this file.
 
 ### 7.2 Database initialization
 
@@ -322,7 +322,7 @@ Expect `STATUS` to show `Bound` and `CAPACITY` to show `5Gi`. A replacement data
 
 ### 7.4 Local Development and Verification
 
-**Enable email and AI (optional).** If you saved the team's credentials file, run this command before opening Grace:
+**Enable email and AI (optional).** If you saved our credentials file, run this command before opening Grace:
 
 ```bash
 bash scripts/configure-local-services.sh
@@ -432,13 +432,13 @@ The walkthrough opens `https://146-190-191-107.sslip.io`, signs in as `grace_tes
 
 ### 10.1 Overview
 
-The team used AI in architecture, implementation, and documentation:
+We used AI in architecture, implementation, and documentation:
 
-- **Architecture exploration.** AI reduced the time needed to prototype alternatives before the team committed, such as comparing Docker Swarm and Kubernetes ([see §10.2](#102-architecture-exploration)).
+- **Architecture exploration.** AI reduced the time needed to prototype alternatives before we committed, such as comparing Docker Swarm and Kubernetes ([see §10.2](#102-architecture-exploration)).
 - **Documentation.** As the code changed, AI helped maintain local technical notes recording what each merge added so teammates and other agents could follow how new code worked.
-- **Implementation and debugging.** AI helped scaffold React calls for team-defined Rust APIs and identify an Explain timeout mismatch. Frontend checks, integration tests, and manual browser tests supported verification; [PR #40](https://github.com/Liyourong/grace/pull/40) records the timeout fix and its checks ([AI interaction](ai-session.md#211-session-explain-timeout-and-error-handling)).
+- **Implementation and debugging.** AI helped scaffold React calls for the Rust APIs we defined and identify an Explain timeout mismatch. Frontend checks, integration tests, and manual browser tests supported verification; [PR #40](https://github.com/Liyourong/grace/pull/40) records the timeout fix and its checks ([AI interaction](ai-session.md#211-session-explain-timeout-and-error-handling)).
 
-In long sessions, earlier decisions could drop out of context and cause drift. AI also tended to agree with the team’s first design even when another option deserved a closer look. Deployment testing showed another limit: a guide that works on one machine can leave host assumptions untested ([see §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)).
+In long sessions, earlier decisions could drop out of context and cause drift. AI also tended to agree with our first design even when another option deserved a closer look. Deployment testing showed another limit: a guide that works on one machine can leave host assumptions untested ([see §10.3](#103-a-limitation-of-the-ai-assisted-deployment-guide)).
 
 ### 10.2 Architecture Exploration
 
@@ -459,13 +459,13 @@ We initially expected Swarm to be simpler because our prototype used Compose. AI
 
 ### 10.3 A limitation of the AI-assisted deployment guide
 
-When the team first tried the AI-assisted local deployment guide, Pods rolled out cleanly yet Grace would not open in a browser. Rollout readiness alone did not prove local reachability. Revising the guide with Codex, the team updated `scripts/open-local-grace.sh` to pick a free port, configure allowed origins for that address, and verify `/health/ready` through the port-forward before printing the URL.
+When we first tried the AI-assisted local deployment guide, Pods rolled out cleanly yet Grace would not open in a browser. Rollout readiness alone did not prove local reachability. Revising the guide with Codex, we updated `scripts/open-local-grace.sh` to pick a free port, configure allowed origins for that address, and verify `/health/ready` through the port-forward before printing the URL.
 
 Clean-checkout agent tests verified the fix on macOS: with ports 8090 to 8092 occupied, the script picked port 8093, and a fresh browser session confirmed question 2 reopened with question 1 still marked correct. A separate Ubuntu container test stopped at `docker info` because no Docker daemon was running, exposing a gap in the Linux instructions and leaving first-time native Linux setup unverified ([deployment test record](ai-session.md#221-session-reproducing-the-local-deployment)).
 
 ### 10.4 Summary
 
-With the time AI saved, the team could try things that would otherwise have been out of reach, including building two deployments to test an architecture decision. However, working with AI also added to the team’s workload because members had to verify the code, configurations, and documentation it produced. The team documented these interactions and its verification steps in [ai-session.md](ai-session.md).
+With the time AI saved, we could try things that would otherwise have been out of reach, including building two deployments to test an architecture decision. However, working with AI also added to our workload because we had to verify the code, configurations, and documentation it produced. We documented these interactions and our verification steps in [ai-session.md](ai-session.md).
 
 ## 11. Individual Contributions
 
@@ -489,13 +489,13 @@ Representative work: [PR #20](https://github.com/Liyourong/grace/pull/20), [PR #
 
 ### 11.4 Xinyu Liu: Grading, Practice Progress, and AI Integration
 
-Xinyu implemented Unicode normalization, deterministic grading for all three question types, feedback handling, and revision-based optimistic concurrency control for cross-device practice. Xinyu integrated AI explanations through DigitalOcean Functions with retry controls and stale-response suppression, increased the Explain timeout from 12 to 30 seconds, and added diagnostic logging. Verification included Rust unit tests, HTTP integration and two-session regression tests, and manual checks. Xinyu drafted the project plan, refined the proposal, and prepared the report's motivation, objectives, team information, and contribution sections. Xinyu also reviewed the final report for technical accuracy, aligned its claims with implementation and benchmark evidence, and updated the team's contribution records.
+Xinyu implemented Unicode normalization, deterministic grading for all three question types, feedback handling, and revision-based optimistic concurrency control for cross-device practice. Xinyu integrated AI explanations through DigitalOcean Functions with retry controls and stale-response suppression, increased the Explain timeout from 12 to 30 seconds, and added diagnostic logging. Verification included Rust unit tests, HTTP integration and two-session regression tests, and manual checks. Xinyu drafted the project plan, refined the proposal, and prepared the report's motivation, objectives, team information, and contribution sections. Xinyu also reviewed the final report for technical accuracy, aligned its claims with implementation and benchmark evidence, and updated our contribution records.
 
 Representative work: [PR #9](https://github.com/Liyourong/grace/pull/9), [PR #11](https://github.com/Liyourong/grace/pull/11), [PR #22](https://github.com/Liyourong/grace/pull/22), [PR #24](https://github.com/Liyourong/grace/pull/24), [PR #25](https://github.com/Liyourong/grace/pull/25), [PR #33](https://github.com/Liyourong/grace/pull/33), [PR #35](https://github.com/Liyourong/grace/pull/35), [PR #40](https://github.com/Liyourong/grace/pull/40), [PR #46](https://github.com/Liyourong/grace/pull/46), [PR #53](https://github.com/Liyourong/grace/pull/53).
 
 ### 11.5 Shared Contributions
 
-The team collaborated on frontend improvements, monitoring, deployment integration, and documentation. Liyourong and Xinyu jointly contributed to AI quiz generation ([PR #37](https://github.com/Liyourong/grace/pull/37), [PR #38](https://github.com/Liyourong/grace/pull/38), [PR #39](https://github.com/Liyourong/grace/pull/39)).
+We collaborated on frontend improvements, monitoring, deployment integration, and documentation. Liyourong and Xinyu jointly contributed to AI quiz generation ([PR #37](https://github.com/Liyourong/grace/pull/37), [PR #38](https://github.com/Liyourong/grace/pull/38), [PR #39](https://github.com/Liyourong/grace/pull/39)).
 
 ## 12. Lessons Learned and Concluding Remarks
 
@@ -503,7 +503,7 @@ The team collaborated on frontend improvements, monitoring, deployment integrati
 
 Grace was our first experience taking a cloud service from local development to a public release. We packaged the application with Docker, ran it alongside PostgreSQL locally, and deployed it on DigitalOcean Kubernetes. Opening Grace through its public IP address made that work tangible. A learner could open a browser, create a paper, and submit an answer without installing any of our tools. Once someone could use Grace that way, we had a responsibility to keep their work safe during the next deployment.
 
-### 12.2 What the team learned from a question it had missed
+### 12.2 What we learned from a question we had missed
 
 During the proposal review, our TA, Yiren Zhao, asked what would happen if a learner updated the same paper from two devices. We had assumed that learners would finish on one device before using another. His question changed how we defined a successful save: a stale client should not overwrite newer progress. Our two-session integration tests confirmed that stale updates return HTTP 409 while preserving the accepted write. In future projects, we would define concurrency rules and regression tests from the first release.
 
