@@ -2,7 +2,7 @@
 
 ## Overview
 
-The deployment and orchestrator prompts retell the team's questions in dialogue form. The context-loss session illustrates the problem with a Grace development scenario.
+The deployment and orchestrator prompts are reconstructed summaries of the team's questions rather than verbatim transcripts. The Explain session reproduces excerpts from the original code-review prompts and summarizes the AI's response.
 
 - **Where AI helped.** We used it to [compare architectures](#11-architecture-exploration), maintain documentation, [build the frontend against our backend interfaces](#12-frontend-development), and check report claims against the implementation.
 - **Where its output needed review.** AI sometimes [overstated what the evidence showed](#21-overstating-what-the-evidence-showed) or [overlooked deployment assumptions during a clean deployment](#221-session-reproducing-the-local-deployment). In [§2.1.1](#211-session-explain-timeout-and-error-handling), a confirmed timeout mismatch led to an unsupported claim about billing.
@@ -87,13 +87,15 @@ The review correctly identified that Grace stopped waiting for an explanation af
 
 Excerpt from Xinyu's November 24 defense and code-review discussion with ChatGPT (other questions omitted):
 
-> **"When Explain times out after 12 seconds, does the OpenAI call stop?"** No. The Function keeps waiting up to 24 seconds and the model call is still billed. If the learner clicks Retry, you pay twice for one explanation. This is the same timeout mismatch from before. Fixing it gives you a clean answer: "the backend waits longer than the model, so a slow answer still arrives."
+> **"When Explain times out after 12 seconds, does the OpenAI call stop?"** 
 
 ##### AI Response
 
 Excerpt from ChatGPT's recommended answer in that review:
 
-> The Rust backend currently waits 12 seconds for Explain, while the Function allows up to 24 seconds for OpenAI. A client timeout does not guarantee cancellation of the upstream request, so retrying may incur additional costs. We would align the timeout budgets and introduce request deduplication to reduce unnecessary calls.
+> The Function keeps waiting up to 24 seconds and the model call is still billed. If the learner clicks Retry, you pay twice for one explanation. This is the same timeout mismatch from before. Fixing it gives you a clean answer: "the backend waits longer than the model, so a slow answer still arrives."
+
+At the time of the review, the Rust backend waited 12 seconds for Explain, while the Function allowed up to 24 seconds for OpenAI. A client timeout does not guarantee cancellation of the upstream request, so retrying may incur additional costs. We would align the timeout budgets and introduce request deduplication to reduce unnecessary calls.
 
 The follow-up review identified the mismatch as a reliability issue, not a grading error. The original claim about paying twice was qualified: a retry may incur another charge, but this is not guaranteed.
 
