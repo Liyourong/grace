@@ -13,21 +13,21 @@ Grace was built by a four-member team for ECE1779: Introduction to Cloud Computi
 
 ## 2. Motivation
 
-Many language-learning platforms follow fixed curricula that do not match a learner's own exam prep plan or assignment mistakes. Learners who write their own exercises end up switching between separate question sheets, answer keys, and notes. And tracking past mistakes may gets tedious, especially during short study sessions or when switching devices.
+Many language-learning platforms follow predefined curricula that may not match a learner's exam preparation or classroom materials. Learners who create their own exercises often switch between question sheets, answer keys, and notes. Tracking previous mistakes becomes particularly inconvenient during short study sessions or when switching devices.
 
-Take an example: a student reviewing French relative pronouns has fifteen minutes on a laptop before leaving home, then the student can only use the phone on the Uber. With Grace, the student uploads a custom JSON quiz, gets immediate grading, and resumes at the exact saved question on the phone. AI-generated exercises and on-demand explanations are available when extra practices or clarifications are needed. Grace is introduced to reduce these chores while exploring how cloud computing can support personalized practice across devices.
+Consider a student reviewing French relative pronouns for fifteen minutes on a laptop before leaving home, then continuing on a phone during the commute. With Grace, the student can upload a custom JSON quiz, receive immediate feedback, and resume from the saved question. AI-generated exercises and on-demand explanations provide additional practice and clarification. We chose Grace to reduce this bookkeeping while exploring how cloud computing can support personalized practice across devices.
 
 ## 3. Objectives
 
-Grace is designed to support personalized language practice and covers five cloud-engineering objectives:
+Grace supports personalized practice through five project objectives:
 
 1. **Persistent learning progress:** Preserve answers, grades, practice positions, and active study time across sessions and devices, while rejecting stale overwrites.
-2. **Cloud deployment and scalability:** Run the containerized app on DigitalOcean Kubernetes (DOKS) with request distribution, persistent PostgreSQL storage, and CPU-based autoscaling so it scales smoothly.
-3. **Operational reliability:** Make releases and recovery repeatable with automated tests, GitHub Actions CI/CD, health probes, and daily PostgreSQL backups to DigitalOcean Spaces so operations stay consistent.
-4. **Personalized practice:** Let authenticated users upload private, validated JSON quizzes on any subject or generate French quizzes with AI for practice.
-5. **Immediate feedback:** Grade multiple-choice, translation, and sentence questions consistently with reference answers and optional AI explanations for immediate feedback.
+2. **Cloud deployment and scalability:** Run the containerized app on DigitalOcean Kubernetes (DOKS) with request distribution, persistent PostgreSQL storage, and CPU-based autoscaling.
+3. **Operational reliability:** Make releases and recovery repeatable with automated tests, GitHub Actions CI/CD, health probes, and daily PostgreSQL backups to DigitalOcean Spaces.
+4. **Personalized practice:** Let authenticated users upload private, validated JSON quizzes on any subject or generate French quizzes with AI.
+5. **Immediate feedback:** Grade multiple-choice, translation, and sentence questions consistently with reference answers and optional AI explanations.
 
-The team verifies these objectives through learner workflows, integration tests, deployment checks, database restart tests, and recorded scaling runs to confirm they work together.
+We evaluate these objectives through learner workflows, integration tests, deployment checks, database restart tests, and recorded scaling runs to confirm they work together.
 
 ## 4. Technical Stack
 
@@ -41,7 +41,7 @@ The team verifies these objectives through learner workflows, integration tests,
 | Data and storage | PostgreSQL 17 stores shared records, backed by Docker volumes locally and DigitalOcean block storage on DOKS. |
 | Orchestration | Docker builds the image, Docker Compose runs local tests, and Kubernetes runs on Minikube (rehearsals) and DOKS (live). |
 | Build and release | GitHub Actions runs CI/CD, DigitalOcean Container Registry stores images, and Kustomize configures each environment. |
-| Scaling and monitoring | Kubernetes HPA scales replicas; Prometheus and an SSE dashboard handle metrics and traces. |
+| Scaling and monitoring | Kubernetes HPA scales replicas; Prometheus and an SSE dashboard handle metrics, application logs, and Pod readiness updates |
 | Email | SendGrid delivers registration verification codes. |
 | AI services | A Node.js function on DigitalOcean Functions calls OpenAI for paper generation and explanations. |
 | Backup | A Kubernetes CronJob runs `pg_dump` and uploads private archives to DigitalOcean Spaces. |
@@ -54,17 +54,17 @@ The team verifies these objectives through learner workflows, integration tests,
 
 <p align="center"><em>Figure 4.1. Grace architecture on DigitalOcean Kubernetes.</em></p>
 
-As shown in Figure 4.1, user requests follow this pattern. First, user requests reach Caddy, which forwards them to Kubernetes. Then DOKS routes them to a ready Pod for processing and execution. The Pod verifies the session, grades the answer, and returns the result after PostgreSQL commits the answer, grade, and updated position in one transaction. If a quiz question needs to be generated or an answer explanation is needed, Grace will send a request through DigitalOcean’s serverless function. All the traffic mentioned is recorded and forwarded to the monitoring dashboards. Below is the detailed introduction around the system architecture:
+As shown in Figure 4.1, Caddy terminates HTTPS and forwards requests to the Kubernetes application Service, which routes them to a ready application Pod. For answer submissions, the Pod verifies the session, grades the answer, and returns the result after PostgreSQL commits the answer, grade, and position in one transaction. If a quiz question needs to be generated or an answer explanation is needed, Grace will send a request through DigitalOcean’s serverless function. Prometheus metrics, application logs, and Kubernetes readiness events support the operations dashboard.
 
 ### 4.3 Containerization
 
 #### 4.3.1 Design Choice — Package the three modules in one application image
 
-The team kept authentication, papers, and practice in one Pod. So, during a autoscaling event, the entire application scales together. A single Pod can handle an answer submission without network calls between other pods. Kubernetes can therefore scale the entire application with one Deployment and one autoscaler. 
+We packaged authentication, paper management, and practice in one application. A multistage Docker build bundles the Rust backend and React frontend into a single image running as an unprivileged user. Docker Compose starts the application after PostgreSQL passes its health check. Each application Pod can grade an answer without inter-module network calls.
 
 #### 4.3.2 Trade-off — Modules cannot scale independently
 
-Kubernetes scales whole application Pods. If grading load rises while authentication and paper management traffic stays low, each new Pod still runs all three modules. The team therefore cannot add capacity for grading alone.
+Kubernetes scales whole application Pods. If grading load rises while authentication and paper management traffic stays low, each new Pod still runs all three modules. We therefore cannot add capacity for grading alone.
 
 ### 4.4 State Management and Persistent Storage
 
@@ -72,18 +72,18 @@ Kubernetes scales whole application Pods. If grading load rises while authentica
 
 All application Pods read the same learner records from PostgreSQL. Each learner’s practice position on each paper has a revision number. Grace checks the revision in the transaction that saves the answer, grade, and position. The database stores the latest answer for each question. A PersistentVolumeClaim (PVC) lets a replacement database Pod attach the existing block volume.
 
-#### 4.4.2 Design Trade-off — Reliable data with briefdatabase downtime
+#### 4.4.2 Design Trade-off — Reliable data with brief database downtime
 
-A single PostgreSQL instance gives all replicas a consistent record. The volume preserves data across Pod replacement, but learners must wait for PostgreSQL to become ready before they can resume. This problem might introduce risks in delays especially when user activity is high.
+A single PostgreSQL instance provides a consistent data store for all application replicas. Its persistent volume preserves data across Pod replacement, but PostgreSQL remains a single point of failure: database-dependent operations must wait until the replacement Pod is ready.
 
 ### 4.5 Kubernetes Orchestration and Scaling
 
 #### 4.5.1 Design Choice — DigitalOcean Kubernetes with autoscaling
 
-The team chose DigitalOcean Kubernetes (DOKS) for three operations that Grace needs. A Horizontal Pod Autoscaler (HPA) adjusts the number of application Pods according to demand. A PersistentVolumeClaim (PVC) lets a replacement PostgreSQL Pod reattach the existing block volume. A Kubernetes CronJob schedules daily database backups to DigitalOcean Spaces. Kubernetes provides a robust platform for managing and scaling the application, so the team could take advantage of that.
+We chose DigitalOcean Kubernetes (DOKS) for three operations that Grace needs. A Horizontal Pod Autoscaler (HPA) adjusts the number of application Pods according to demand. A PersistentVolumeClaim (PVC) lets a replacement PostgreSQL Pod reattach the existing block volume. A Kubernetes CronJob schedules daily database backups to DigitalOcean Spaces.
 
 #### 4.5.2 Design Trade-off — More application replicas, more database connections
-Docker Swarm offered a shorter path from the team’s Compose prototype. In the Swarm demo, CPU-based scaling required a custom script, PostgreSQL depended on one node’s local disk, and a host scheduled the backups. Kubernetes gave the team a cluster-level mechanism for each task. For a service the size of Grace, there is also a cost with more configuration to write and more components to troubleshoot. The team accepted that cost to avoid maintaining those three operations separately.
+Each additional application Pod maintains its own PostgreSQL connection pool. In our Minikube experiments at 15 scheduled workflows per second, autoscaling increased peak sampled database connections from three to eight while maintaining similar answer submission latency. This shows increased connection usage without a meaningful latency improvement in that run. [Experiment](dashboard/evidence/practice-hpa.md).
 
 ### 4.6 Deployment and Release Verification
 
@@ -91,7 +91,7 @@ GitHub Actions runs module, frontend, and function checks. On a push to `dev`, i
 
 ### 4.7 Monitoring and Observability
 
-The team built the Grace operations dashboard that runs in the Kubernetes cluster. It shows CPU metrics from Prometheus, watches Kubernetes for changes in Pod readiness, and uses application logs to identify which Pod handled each request. It streams updates to the browser and during a scaling run, the team could follow a new Pod from creation to readiness and then identify the first login it served.
+We built the Grace operations dashboard that runs in the Kubernetes cluster. It shows CPU metrics from Prometheus, watches Kubernetes for changes in Pod readiness, and uses application logs to identify which Pod handled each request. It streams updates to the browser and during a scaling run, we could follow a new Pod from creation to readiness and then identify the first login it served.
 
 ### 4.8 External Service Integration
 
@@ -101,7 +101,9 @@ Rust grades each answer. A DigitalOcean Function calls OpenAI for paper generati
 
 #### 4.8.2 Design Trade-off — On-demand AI adds an external dependency
 
-A dedicated AI Pod would let the team scale paper generation and answer explanations independently and keep a worker ready for requests. The team would also have to deploy and monitor that worker and reserve cluster resources while it was idle. Grace uses a DigitalOcean Function because learners request AI only when they generate a paper or ask for an explanation. This saves the team from maintaining a separate Kubernetes workload, but gives it less control over startup latency. Each request must also finish within the function’s 50-second limit, which may be a constraint for more complex operations.
+We use DigitalOcean Functions because AI requests occur only when learners generate papers or request explanations. This avoids maintaining a dedicated AI workload but introduces external service latency and a 50-second Function execution limit.
+
+Grace releases its database connection before requesting an explanation. The backend allows 30 seconds for Explain, compared with the Function's 24-second OpenAI request timeout. AI failures do not alter saved grades or practice progress.
 
 ## 5. Features
 
@@ -110,7 +112,7 @@ A dedicated AI Pod would let the team scale paper generation and answer explanat
 | [5.1 Cross-device progress](#51-cross-device-progress-and-study-time) | **1. Persistent learning progress.** Learners resume at their saved question across devices. | PostgreSQL and persistent storage |
 | [5.2 Live operations & autoscaling](#52-live-operations-and-autoscaling) | **2. Cloud deployment and scalability.** Operators see new application Pods serve traffic under load. | Kubernetes orchestration, Monitoring and observability, Real-time feedback, Autoscaling and high availability |
 | [5.3 Release & recovery](#53-release-reliability-and-data-recovery) | **3. Operational reliability.** Releases are verified before and after rollout, and learner records are backed up daily. | PostgreSQL and persistent storage, CI/CD pipeline, Backup and recovery |
-| [5.4 Private paper library](#54-private-paper-library-and-personalized-practice) | **4. Personalized practice.** Learners sign-up using Email verification from sendgrid, and build a private library from uploaded or AI-generated papers under HTTPS protocol. | Serverless integration, Security enhancements, External services |
+| [5.4 Private paper library](#54-private-paper-library-and-personalized-practice) | **4. Personalized practice.** Learners register with SendGrid email verification and build a private library from uploaded or AI-generated papers over HTTPS | Serverless integration, Security enhancements, External services |
 | [5.5 Grading & explanations](#55-grading-feedback-and-ai-explanations) | **5. Immediate feedback.** Learners get deterministic grades on submission and optional AI explanations. | Serverless integration, External services |
 
 ### 5.1 Cross-Device Progress and Study Time
@@ -123,11 +125,11 @@ In Figure 5.1, the learner selects **Continue** on a phone while the same paper 
 
 <p align="center"><em>Figure 5.1. Two devices share one practice position.</em></p>
 
-
+Grace also tracks active study time across devices without double-counting overlapping sessions. In an integration test, two study intervals of 15 and 10 seconds overlapped by five seconds. The recorded total remained 20 seconds, even when one interval was submitted twice.
 
 ### 5.2 Live Operations and Autoscaling
 
-In Figure 5.2, two application Pods serve logins on Minikube until average CPU reaches above the 70% HPA target. Kubernetes adds Pods, and the Service routes traffic to them once they pass readiness. After load stopped and cooldown ended, the deployment returned to two Pods.
+In Figure 5.2, average CPU utilization reaches 110% of requested CPU on Minikube, exceeding the HPA target of 70%. Kubernetes scales the application from two to four ready Pods. All ten subsequent login requests succeed, with each newly added Pod serving two requests. After the load stops and the cooldown ends, the deployment returns to two Pods.
 
 <p align="center">
   <a href="assets/login-autoscaling.svg"><img src="assets/login-autoscaling.svg" alt="Minikube HPA autoscaling" width="640"></a>
@@ -157,7 +159,7 @@ Daily at 05:00 Toronto time, the [PostgreSQL backup CronJob](k8s/doks/backup.yam
 
 ### 5.4 Private Paper Library and Personalized Practice
 
-The user first access the Grace service under HTTPS connections. During their first visit, users create the account using a six-digit code in their email inboxes sent by SendGrid. Learners can upload JSON papers on any subject that fits the supported question formats, or generate papers as per their needs. Both paths run the same validator before storage. Figure 5.5 shows an upload rejected for an invalid option, a repeated question ID, and a missing answer list.
+Users access Grace over HTTPS. During registration, SendGrid delivers a six-digit verification code to the user's email address. Learners can upload JSON papers on any subject that fits the supported question formats, or generate French practice papers based on their learning needs. Both paths run the same validator before storage. Figure 5.5 shows an upload rejected for an invalid option, a repeated question ID, and a missing answer list.
 
 Paper ownership always comes from the signed-in session. In tests, an uploaded file naming a different owner still belonged to the uploader, a second learner received HTTP 404, and deleting a folder kept its papers, saved answers, and practice positions intact.
 
@@ -440,13 +442,7 @@ In long sessions, earlier decisions could drop out of context and cause drift. A
 
 ### 10.2 Architecture Exploration
 
-#### Initial Team Reasoning
-
-The team’s initial idea targeted the custom-exercise gap from §2. The team started with two hypotheses: a JSON schema would let learners write exercises outside the app, and Docker Swarm would be the simplest orchestrator since its MVP already ran on Docker Compose. That raised one open question: which orchestrator is more practical on DigitalOcean once persistent PostgreSQL storage, autoscaling, and scheduled backups are required?
-
-#### Exploration and Evaluation
-
-The team checked these hypotheses through team discussion, local MVP persistence tests (confirming a Compose volume preserved PostgreSQL records across restarts), and side-by-side AI-built Swarm and Kubernetes demos:
+We initially expected Swarm to be simpler because our prototype used Compose. AI-assisted demos and local persistence tests helped us compare Swarm and Kubernetes. Kubernetes required more configuration but provided built-in mechanisms for autoscaling, persistent volumes, and scheduled backups. We selected Kubernetes after evaluating these operational trade-offs, not simply accepting AI's recommendation.
 
 <p align="center">
   <a href="assets/orchestration-decision-flow.png"><img src="assets/orchestration-decision-flow.png" alt="Orchestration decision flow" width="640"></a>
@@ -460,8 +456,6 @@ The team checked these hypotheses through team discussion, local MVP persistence
 | **PostgreSQL Storage** | Must pin DB to one node (`node.role == manager`) or a rescheduled container mounts an empty local disk | Reattaches volumes across restarts via `do-block-storage` CSI and `PersistentVolumeClaims` |
 | **Auto-Scaling** | No built-in autoscaler; needs custom scripts calling `docker service scale` | Built-in CPU/memory scaling via `HorizontalPodAutoscaler` |
 | **Backups** | Host crontab tied to one machine | Cluster `CronJob` and `Secret` running `pg_dump` |
-
-Although AI pointed out Swarm's fast initial setup, comparing both demos showed Swarm needed custom workarounds for volume failover, scaling, and backups. The team dropped Swarm and chose Kubernetes (`minikube` locally, DOKS in production).
 
 ### 10.3 A limitation of the AI-assisted deployment guide
 
@@ -477,9 +471,9 @@ With the time AI saved, the team could try things that would otherwise have been
 
 ### 11.1 Liyourong Wang: Architecture, Deployment, and Observability
 
-Liyourong led architecture, shared module interfaces, and DOKS deployment, including the CI/CD pipeline, release verification, rollback checks, monitoring dashboard, and HPA demonstrations. Liyourong contributed to AI quiz generation, prepared the presentation introduction, and integrated the final report's architecture, technical sections, and deployment verification.
+Liyourong led architecture, shared module interfaces, and DOKS deployment, including the CI/CD pipeline, release verification, rollback checks, monitoring dashboard, and HPA demonstrations. Liyourong contributed to AI quiz generation, prepared the presentation introduction, and integrated the final report’s technical sections, deployment verification, reflections, and AI records.
 
-Representative work: [PR #8](https://github.com/Liyourong/grace/pull/8), [PR #27](https://github.com/Liyourong/grace/pull/27), [PR #36](https://github.com/Liyourong/grace/pull/36), [PR #39](https://github.com/Liyourong/grace/pull/39), [PR #48](https://github.com/Liyourong/grace/pull/48), [PR #50](https://github.com/Liyourong/grace/pull/50), [PR #51](https://github.com/Liyourong/grace/pull/51).
+Representative work: [PR #8](https://github.com/Liyourong/grace/pull/8), [PR #27](https://github.com/Liyourong/grace/pull/27), [PR #36](https://github.com/Liyourong/grace/pull/36), [PR #39](https://github.com/Liyourong/grace/pull/39), [PR #48](https://github.com/Liyourong/grace/pull/48), [PR #50](https://github.com/Liyourong/grace/pull/50), [PR #51](https://github.com/Liyourong/grace/pull/51), [PR #55](https://github.com/Liyourong/grace/pull/55), [PR #56](https://github.com/Liyourong/grace/pull/56).
 
 ### 11.2 Yiyun Mao: Paper Management, Validation, and Backups
 
@@ -495,9 +489,9 @@ Representative work: [PR #20](https://github.com/Liyourong/grace/pull/20), [PR #
 
 ### 11.4 Xinyu Liu: Grading, Practice Progress, and AI Integration
 
-Xinyu implemented Unicode normalization, deterministic grading for all three question types, feedback handling, and revision-based optimistic concurrency control for cross-device practice. Xinyu integrated AI explanations through DigitalOcean Functions with retry controls and stale-response suppression, increased the Explain timeout from 12 to 30 seconds, and added diagnostic logging. Verification included Rust unit tests, HTTP integration and two-session regression tests, and manual checks. Xinyu drafted the project plan, refined the proposal, and prepared the report's motivation, objectives, team information, and contribution sections.
+Xinyu implemented Unicode normalization, deterministic grading for all three question types, feedback handling, and revision-based optimistic concurrency control for cross-device practice. Xinyu integrated AI explanations through DigitalOcean Functions with retry controls and stale-response suppression, increased the Explain timeout from 12 to 30 seconds, and added diagnostic logging. Verification included Rust unit tests, HTTP integration and two-session regression tests, and manual checks. Xinyu drafted the project plan, refined the proposal, and prepared the report's motivation, objectives, team information, and contribution sections. Xinyu also reviewed the final report for technical accuracy, aligned its claims with implementation and benchmark evidence, and updated the team's contribution records.
 
-Representative work: [PR #9](https://github.com/Liyourong/grace/pull/9), [PR #11](https://github.com/Liyourong/grace/pull/11), [PR #22](https://github.com/Liyourong/grace/pull/22), [PR #24](https://github.com/Liyourong/grace/pull/24), [PR #25](https://github.com/Liyourong/grace/pull/25), [PR #33](https://github.com/Liyourong/grace/pull/33), [PR #35](https://github.com/Liyourong/grace/pull/35), [PR #40](https://github.com/Liyourong/grace/pull/40), [PR #46](https://github.com/Liyourong/grace/pull/46).
+Representative work: [PR #9](https://github.com/Liyourong/grace/pull/9), [PR #11](https://github.com/Liyourong/grace/pull/11), [PR #22](https://github.com/Liyourong/grace/pull/22), [PR #24](https://github.com/Liyourong/grace/pull/24), [PR #25](https://github.com/Liyourong/grace/pull/25), [PR #33](https://github.com/Liyourong/grace/pull/33), [PR #35](https://github.com/Liyourong/grace/pull/35), [PR #40](https://github.com/Liyourong/grace/pull/40), [PR #46](https://github.com/Liyourong/grace/pull/46), [PR #53](https://github.com/Liyourong/grace/pull/53).
 
 ### 11.5 Shared Contributions
 
@@ -505,16 +499,16 @@ The team collaborated on frontend improvements, monitoring, deployment integrati
 
 ## 12. Lessons Learned and Concluding Remarks
 
-### 12.1 The team’s first end-to-end cloud deployment
+### 12.1 Our first end-to-end cloud deployment
 
-Grace was the team’s first experience taking a cloud service from local development to a public release. The team packaged the application with Docker, ran it alongside PostgreSQL locally, and deployed it on DigitalOcean Kubernetes. Opening Grace through its public IP address made that work tangible. A learner could open a browser, create a paper, and submit an answer without installing any of the team’s tools. Once someone could use Grace that way, the team had a responsibility to keep their work safe during the next deployment.
+Grace was our first experience taking a cloud service from local development to a public release. We packaged the application with Docker, ran it alongside PostgreSQL locally, and deployed it on DigitalOcean Kubernetes. Opening Grace through its public IP address made that work tangible. A learner could open a browser, create a paper, and submit an answer without installing any of our tools. Once someone could use Grace that way, we had a responsibility to keep their work safe during the next deployment.
 
 ### 12.2 What the team learned from a question it had missed
 
-The four team members brought different perspectives to Grace, and AI helped them explore ideas early. During the proposal review, the team’s TA, Yiren Zhao, asked what would happen if a learner updated the same paper from two devices. The team and its AI agents had both assumed that the learner would finish on one device before continuing on the other. The team had overlooked the laptop tab that might still be open after the learner moved to their phone. The team thanks Yiren for that question. It changed how the team defined a successful save and led the team to test whether an older tab could overwrite newer progress.
+During the proposal review, our TA, Yiren Zhao, asked what would happen if a learner updated the same paper from two devices. We had assumed that learners would finish on one device before using another. His question changed how we defined a successful save: a stale client should not overwrite newer progress. Our two-session integration tests confirmed that stale updates return HTTP 409 while preserving the accepted write. In future projects, we would define concurrency rules and regression tests from the first release.
 
 ### 12.3 Choosing what to build
 
-The team thanks Professor Chen for teaching its members a wide range of cloud technologies and for the thoughtful feedback throughout the course. One question stayed with the team. How much complexity could the team justify for learners who wanted to practice for a few minutes and pick up where they left off? Professor Chen also encouraged the team to consider who would read its work. A learner opening Grace needs to know how to resume a paper. A teammate maintaining Grace needs to understand how the team protects that learner's progress. Those readers need different details.
+We thank Professor Chen for teaching us a wide range of cloud technologies and for the thoughtful feedback throughout the course. One question stayed with us. How much complexity could we justify for learners who wanted to practice for a few minutes and pick up where they left off? Professor Chen also encouraged us to consider who would read our work. A learner opening Grace needs to know how to resume a paper. A teammate maintaining Grace needs to understand how we protect that learner's progress. Those readers need different details.
 
-For the team, learning to make those tradeoffs was the most valuable part of the project. There will always be another technology to try. With four people and a deadline, the team had to decide which problems deserved its time, where a simpler design would serve its learners, and what it could responsibly maintain after deployment. The team will carry those questions into its next project.
+For us, learning to make those tradeoffs was the most valuable part of the project. There will always be another technology to try. With four people and a limited development timeline, we had to decide which problems deserved our attention, where a simpler design would better serve learners, and what we could realistically maintain after deployment. We will carry those questions into our next project.
