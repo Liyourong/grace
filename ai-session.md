@@ -4,7 +4,7 @@
 
 The deployment and orchestrator prompts retell the team's questions in dialogue form. The context-loss session illustrates the problem with a Grace development scenario.
 
-- **Where AI helped.** We used it to [compare architectures](#112-how-the-team-responded-and-verified-the-results), [maintain documentation](#12-documentation-after-each-push), [build the frontend against our backend interfaces](#13-frontend-development), and [check report claims against the implementation](#14-checking-report-claims-against-the-implementation).
+- **Where AI helped.** We used it to [compare architectures](#11-architecture-exploration), [maintain documentation](#12-documentation-after-each-push), [build the frontend against our backend interfaces](#13-frontend-development), and [check report claims against the implementation](#14-checking-report-claims-against-the-implementation).
 - **Where its output needed review.** AI sometimes [overstated what the evidence showed](#21-overstating-what-the-evidence-showed) or [overlooked deployment assumptions during a clean deployment](#221-session-reproducing-the-local-deployment). In [§2.1.1](#211-session-explain-timeout-and-error-handling), a confirmed timeout mismatch led to an unsupported claim about billing.
 - **What changed in longer collaborations.** Agents could [lose earlier requirements](#31-context-loss) and [agree too readily with our preferred design](#32-agreement-bias).
 
@@ -16,35 +16,44 @@ AI made it inexpensive to test a second design before we committed to the first.
 
 #### 1.1.1 Session: Comparing Docker Swarm and Kubernetes
 
-#### 1.1.2 How the Team Responded and Verified the Results
+Before asking AI to compare orchestrators, our local MVP already ran on Docker Compose with PostgreSQL. Because Docker Swarm reuses Compose configuration, we expected Swarm to be the simpler choice on DigitalOcean, and we wanted to know how it would hold up once we added persistent PostgreSQL storage, autoscaling, and scheduled backups. The dialogue below retells the questions we used to compare both options.
 
-##### Initial Team Reasoning
+##### Prompt
 
-Our initial idea for Grace came from a practical limitation in existing language learning apps mentioned in previous sections. We want a cloud service where users practice their custom language exercises.
+> Grace already runs locally with Docker Compose and PostgreSQL. Build two small DigitalOcean deployment demos, one for Docker Swarm and one for Kubernetes (`minikube` locally and DigitalOcean Kubernetes in production), so we can compare how each handles initial setup, persistent PostgreSQL storage, application autoscaling, and scheduled database backups.
 
-We formed two technical hypotheses initially. First, we defined a JSON schema so users could write exercises externally. Second, as our MVP already ran on Docker Compose, we assumed Docker Swarm would be the orchestration choice since it reuses Compose configuration.
+##### AI Response
 
-We also proposed an open question to investigate:
-- Which is more practical on DigitalOcean once we add persistent PostgreSQL storage, auto-scaling, and scheduled backups, Docker Swarm or Kubernetes?
-
-##### Exploration and Evaluation
-
-We checked these assumptions through team discussion, local MVP testing, and AI-assisted demos. Tests of our local Docker Compose + PostgreSQL setup confirmed that a mounted volume keeps user records across container restarts.
-
-For cloud-orchestration-platform decisions, we asked AI to build demos for both Docker Swarm and Kubernetes and compared how they perform:
-
-![Orchestration decision flow: Initial Idea (Docker Swarm) to AI Demos (Swarm vs. K8s) to Check (PVC, HPA & CronJob) to Decision (Kubernetes DOKS)](assets/orchestration-decision-flow.png)
-
-*Figure 3. Orchestration platform evaluation and decision flow*
+AI noted that Docker Swarm has a faster initial setup because it reuses `docker-compose.yml` with less configuration upfront than Kubernetes (`Deployment`, `Service`, and `PersistentVolumeClaim` manifests). It produced both small demo setups, summarized below:
 
 | Dimension | AI Demo A: Docker Swarm | AI Demo B: Kubernetes (`minikube` / DOKS) |
 | :--- | :--- | :--- |
-| **Initial Setup** | Directly reuses `docker-compose.yml` | More YAML upfront (`Deployment`, `Service`, `PVC`) |
-| **PostgreSQL Storage** | Must pin DB to one node (`node.role == manager`) or a rescheduled container mounts an empty local disk | Reattaches volumes across pod restarts using `do-block-storage` CSI and `PersistentVolumeClaims` |
-| **Auto-Scaling** | No built-in auto-scaler; needs custom scripts calling `docker service scale` | Built-in CPU/memory scaling via `HorizontalPodAutoscaler` |
-| **Backups** | Host crontab tied to one machine | Cluster `CronJob` and `Secret` running `pg_dump` |
+| Initial setup | Directly reuses `docker-compose.yml` | More YAML upfront (`Deployment`, `Service`, `PVC`) |
+| PostgreSQL storage | Must pin the database to one node (`node.role == manager`) or a rescheduled container mounts an empty local disk | Reattaches volumes across pod restarts using `do-block-storage` CSI and `PersistentVolumeClaims` |
+| Auto-scaling | No built-in autoscaler; needs custom scripts calling `docker service scale` | Built-in CPU/memory scaling via `HorizontalPodAutoscaler` |
+| Backups | Host `crontab` tied to one machine | Cluster `CronJob` and `Secret` running `pg_dump` |
 
-Although AI highlighted Swarm's quick setup, comparing both demos showed that Swarm creates maintenance issues for volume failover and scaling. We dropped the Swarm idea and chose Kubernetes (`minikube` locally, then DigitalOcean Kubernetes) because the extra YAML setup upfront saves us from writing custom workarounds for autoscaling, volume failover, and scheduled backups.
+##### Follow-up Prompt
+
+> Swarm looks simpler to start, but what breaks on DigitalOcean if the PostgreSQL container moves to another node, traffic spikes past our starting replicas, or the machine running the backup cron job restarts?
+
+##### Follow-up Response
+
+> In Swarm, a local volume stays on the original host, so moving the PostgreSQL container to another node attaches an empty disk unless you pin the database to one node. Swarm also does not scale replicas on CPU or memory by itself, so you have to maintain a script that polls metrics and runs `docker service scale`. A host `crontab` stops running if that Droplet is replaced.
+>
+> In Kubernetes on DigitalOcean, the `do-block-storage` CSI driver can reattach a `PersistentVolumeClaim` when PostgreSQL restarts, `HorizontalPodAutoscaler` adjusts application replicas from CPU or memory metrics, and a cluster `CronJob` with a `Secret` runs `pg_dump` without tying the schedule to one host.
+
+#### 1.1.2 How the Team Responded and Verified the Results
+
+We checked our initial assumptions through team discussion, local MVP testing, and a side-by-side review of both AI demos. Testing the local Docker Compose and PostgreSQL setup confirmed that a mounted volume preserved user records across container restarts on one machine. That local check did not solve cross-node volume failover, traffic-driven scaling, or scheduled backups on DigitalOcean.
+
+![Orchestration decision flow: Initial Idea (Docker Swarm) to AI Demos (Swarm vs. K8s) to Check (PVC, HPA & CronJob) to Decision (Kubernetes DOKS)](assets/orchestration-decision-flow.png)
+
+*Figure 1. Orchestration platform evaluation and decision flow.*
+
+Although AI emphasized Swarm's lower setup effort, comparing both demos showed that Swarm pushed volume failover, autoscaling, and backups onto custom scripts and single-host configuration. We rejected our initial Swarm hypothesis and chose Kubernetes (`minikube` locally, then DigitalOcean Kubernetes) because the extra YAML upfront avoided building and maintaining those workarounds.
+
+These small demos tested basic setup and failure behavior before full implementation; we did not run a production Docker Swarm cluster on DigitalOcean. After choosing Kubernetes, we verified persistent PostgreSQL storage, CPU-based autoscaling, and scheduled backups directly on our `minikube` and DigitalOcean Kubernetes deployments ([postgres.yaml](k8s/base/postgres.yaml), [hpa.yaml](k8s/base/hpa.yaml), [backup.yaml](k8s/doks/backup.yaml), and [README §10.2](README.md#102-architecture-exploration)).
 
 ---
 
@@ -218,7 +227,7 @@ Claude Sonnet recommended Docker Swarm. Other students told us that Claude had r
 
 #### 3.2.2 How the Team Responded and Verified the Results
 
-We wrote down our own reasoning first. We expected Swarm to take less time to set up because Grace already ran with Docker Compose. We then ran a small deployment with each orchestrator. We compared how each handled PostgreSQL storage, application scaling, and scheduled backups. Swarm gave us the simpler setup. With Swarm, we would have to maintain our own scaling script, and the backup schedule depended on one host. Kubernetes took more configuration up front, but its autoscaler and CronJob covered both tasks. That tradeoff led us to choose Kubernetes for Grace. [See the two demos and the comparison in §1.1](#112-how-the-team-responded-and-verified-the-results).
+We wrote down our own reasoning first. We expected Swarm to take less time to set up because Grace already ran with Docker Compose. We then ran a small deployment with each orchestrator. We compared how each handled PostgreSQL storage, application scaling, and scheduled backups. Swarm gave us the simpler setup. With Swarm, we would have to maintain our own scaling script, and the backup schedule depended on one host. Kubernetes took more configuration up front, but its autoscaler and CronJob covered both tasks. That tradeoff led us to choose Kubernetes for Grace. [See the two demos and the comparison in §1.1](#11-architecture-exploration).
 
 ## 4. Summary
 
