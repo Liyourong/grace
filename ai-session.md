@@ -4,9 +4,9 @@
 
 The deployment and orchestrator prompts retell the team's questions in dialogue form. The context-loss session illustrates the problem with a Grace development scenario.
 
-- **Where AI helped.** We used it to [compare architectures](#11-architecture-exploration), [maintain documentation](#12-documentation-after-each-push), [build the frontend against our backend interfaces](#13-frontend-development), and [check report claims against the implementation](#14-checking-report-claims-against-the-implementation).
+- **Where AI helped.** We used it to [compare architectures](#11-architecture-exploration), maintain documentation, [build the frontend against our backend interfaces](#12-frontend-development), and check report claims against the implementation.
 - **Where its output needed review.** AI sometimes [overstated what the evidence showed](#21-overstating-what-the-evidence-showed) or [overlooked deployment assumptions during a clean deployment](#221-session-reproducing-the-local-deployment). In [§2.1.1](#211-session-explain-timeout-and-error-handling), a confirmed timeout mismatch led to an unsupported claim about billing.
-- **What changed in longer collaborations.** Agents could [lose earlier requirements](#31-context-loss) and [agree too readily with our preferred design](#32-agreement-bias).
+- **What changed in longer collaborations.** Agents could lose earlier requirements and agree too readily with our preferred design.
 
 ## 1. Benefits
 
@@ -57,37 +57,11 @@ These small demos tested basic setup and failure behavior before full implementa
 
 ---
 
-### 1.2 Documentation after each push
-
-After each push, we used AI to update a local code reference, function by function. Each update recorded what changed and which callers depended on it. For example, a teammate investigating a saved answer could follow the React submit handler through the Rust grading function to the database write. We could give another agent the same reference when it took over a task. That saved us from tracing the same request and explaining the module boundaries again.
-
-#### 1.2.1 Session: Updating the function reference after a push
-
-##### Prompt
-
-> Review the push just merged and update the function documention
-
-##### AI Response
-
-> For push `6b6c9f8` (PR #40), the proposed `explain::request` entry is:
->
-> `async fn request(payload: Payload) -> Result<String>` — Call the AI Function with a 30-second timeout. Map unavailable and upstream errors; reject empty or over-8,000-character explanations.
->
-> I checked the signature and behavior in `backend/src/practice/explain.rs`. Its caller, `explain_answer` in `backend/src/practice/mod.rs`, loads the saved answer and calls `explain::request(payload)` from the authenticated explanation route.
->
-> The diff also changes error logging in `cloud::call` and the explanation error message in `Feedback`. `AGENT_CODE_REFERENCE.md` has been updated.
-
-#### 1.2.2 How the Team Responded and Verified the Results
-
-We kept `AGENT_CODE_REFERENCE.md` so the next agent could see what earlier pushes had changed. An agent working on answer explanations, for example, could compare the documented timeout with the value in `explain::request` and flag a mismatch. The architect worked across modules, while the other team members rarely worked on one another’s code. We therefore did not conduct a separate team review of the reference after each push.
-
----
-
-### 1.3 Frontend development
+### 1.2 Frontend development
 
 We decided early to build a React frontend. The team defined the backend features and the API contracts first. We then used AI across the entire `frontend/` directory to implement the client against those contracts. For example, the practice screen sends the selected option ID and the revision of the paper that the learner saw. The Rust backend grades the answer and returns the feedback that React displays. This division let us review the generated screen against a concrete request, response, and learner action. [Practice screen](frontend/src/Practice.tsx) · [API client](frontend/src/api.ts)
 
-#### 1.3.1 Session: Building the React frontend
+#### 1.2.1 Session: Building the React frontend
 
 ##### Prompt
 
@@ -97,37 +71,9 @@ We decided early to build a React frontend. The team defined the backend feature
 
 Updated the [React frontend](frontend/) to use those APIs.
 
-#### 1.3.2 How the Team Responded and Verified the Results
+#### 1.2.2 How the Team Responded and Verified the Results
 
 We used manual browser tests to check the learner workflow. To repeat the check, sign in, open **French Basics**, and select **Bonjour** for question 1. Check that the page shows **Correct**, then select **Next**. Sign in again in a private browser window and select **Continue**. The paper should open on question 2 with question 1 still marked correct.
-
----
-
-### 1.4 Checking report claims against the implementation
-
-We used AI to check technical claims in the final report against the code and test results. For example, the practice screen uses a request ID to ignore an outdated AI reply. The upstream request can still finish after the learner leaves the screen.
-
-#### 1.4.1 Session: Final technical report review
-
-##### Prompt
-
-Xinyu asked ChatGPT to check the current report against the latest pull requests:
-
-> doc final report还有啥要改的吗？请把最新的pr也考虑进去
-
-##### AI Response
-
-Excerpt from the report review:
-
-> 你的代码是通过 request ID **忽略过期的 AI responses**，并没有真正取消 OpenAI 请求。
-
-The review also identified that revision checking protects answer and position writes rather than every database write, that the higher-load Minikube experiment showed scale-out without throughput improvement, and that the latest documentation contributions should be credited. It distinguished a database Pod restart from restoration of a Spaces backup.
-
-#### 1.4.2 How the Team Responded and Verified the Results
-
-- Xinyu requested a separate follow-up PR based on the report-polishing branch. The proposed report changes correct these descriptions and link the high-load [benchmark evidence](dashboard/evidence/practice-pressure.md).
-- The review checked [practice code](frontend/src/Practice.tsx), [grading rules](backend/src/practice/rules.rs), and merged PRs #40, #45–#51 against the report. This was a source and documentation review, not a fresh production test.
-- The follow-up is subject to team review before submission; author confirmations, TA credential delivery, and live verification must not be inferred from the documentation changes.
 
 ## 2. Limitations of AI output
 
@@ -183,53 +129,7 @@ We revised the startup script to select a free port, set the browser origin, and
 
 In the Ubuntu 24.04 arm64 container, the installer installed the tools and stopped at `docker info` because the container had no running Docker daemon. We recorded the missing first-time setup guidance. Deployment on a native Linux host remained unverified.
 
-## 3. Limitations of working with agents
-
-### 3.1 Context loss
-
-In a long development session, an agent can remember the bug and forget a constraint on the fix.
-
-#### 3.1.1 Session: Fixing a stale progress update
-
-Early in the session, the team tells Claude Code to keep the PostgreSQL schema unchanged. Several turns later, the team describes a bug.
-
-##### Prompt
-
-> I moved to question 5 on my laptop. Then my phone saved question 3 from an old tab. Fix the save so the old tab cannot overwrite my newer practice position.
-
-##### AI Response
-
-> I added a migration for a new `position_version` column on `paper_progress`. The save handler now compares the version from the browser with the stored version before it updates the practice position.
-
-Claude addressed the stale write but changed the schema. Grace already stores a `revision` on each progress row. The handler can use that value to detect an outdated save.
-
-#### 3.1.2 How the Team Responded and Verified the Results
-
-For this example, we would remove the migration and check that the save uses the existing `revision`. To verify the behavior, open the same paper on two devices. Advance to question 5 on the laptop, then try to save question 3 from the old phone tab. The server should reject the stale save. Reopening the paper should still show question 5.
-
-We kept each conversation focused on one task and started a fresh one when the task changed. We asked the agent to record decisions that later tasks would depend on in a Markdown file such as `llm.md` or `agent.md`. The next agent could read those decisions before editing. The project was short, so we kept these notes in plain Markdown. We expected too few repeat tasks to justify creating and maintaining project-specific agent skills.
-
-### 3.2 Agreement bias
-
-Our team members initially disagreed about how to deploy Grace. One member explored Docker Swarm with Claude Sonnet before asking it to choose between Swarm and Kubernetes.
-
-#### 3.2.1 Session: Asking Claude Sonnet to choose an orchestrator
-
-##### Prompt
-
-> Grace already runs with dcker compose see if we move to Swarm, what gets easier what would we still have to manage ourselves?
->
-> would you pick docker sawrm or kubernetes for grace and why
-
-##### AI Response
-
-Claude Sonnet recommended Docker Swarm. Other students told us that Claude had recommended Kubernetes to them. That difference made us question how much the earlier discussion had influenced our answer.
-
-#### 3.2.2 How the Team Responded and Verified the Results
-
-We wrote down our own reasoning first. We expected Swarm to take less time to set up because Grace already ran with Docker Compose. We then ran a small deployment with each orchestrator. We compared how each handled PostgreSQL storage, application scaling, and scheduled backups. Swarm gave us the simpler setup. With Swarm, we would have to maintain our own scaling script, and the backup schedule depended on one host. Kubernetes took more configuration up front, but its autoscaler and CronJob covered both tasks. That tradeoff led us to choose Kubernetes for Grace. [See the two demos and the comparison in §1.1](#11-architecture-exploration).
-
-## 4. Summary
+## 3. Summary
 
 While building Grace, we used GPT-6.2 Sol, GPT-6.2 Astra, GPT-6 Astra, Claude Sonnet 5.5, Claude Opus 5.5, and Gemini Hydrogen. We worked with tools including Antigravity, Codex, and Claude Code to explore designs, write and debug code, and maintain documentation. We chose examples that recurred across models and affected how we learned. Each called for a different response. When an agent lost track of a constraint, we recorded it for the next session. When a model endorsed our first design, we wrote down our own reasoning and tested both options.
 
